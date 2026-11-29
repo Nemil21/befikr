@@ -1,0 +1,17 @@
+{
+  "name": "befikr",
+  "version": "1.0.0",
+  "description": "Befikr: a voice-first care consultant for parents you live away from. The parent just talks; the family gets reports and alerts.",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "zod": "^4.6.7"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,14 @@
+services:
+  befikr:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      # Optional. Without a key Befikr runs fully offline on its rule engine.
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - BEFIKR_MODEL=${BEFIKR_MODEL:-claude-opus-5-5}
+    volumes:
+      - befikr-data:/data
+    restart: unless-stopped
+volumes:
+  befikr-data:

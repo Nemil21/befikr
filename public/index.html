@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Befikr</title>
+<meta name="description" content="A voice-first care consultant for parents you live away from. She just talks. You get the report.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;600;700&family=Noto+Sans+Gujarati:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar row spread">
+    <a class="brandmark" href="/" id="brand">Befikr</a>
+    <span class="muted small">India Runs on Voice · Round 2</span>
+  </div>
+  <section class="hero">
+    <h1>Your parents just talk. You stop worrying.</h1>
+    <p>Befikr is a care consultant for parents who live alone while their children live far away. Mummy talks to it in Gujarati, Hindi or both, whenever she wants. Everything she says becomes a care record. Every three days you get a report: how she is, what she's been up to, what needs your attention, and what to talk about on your next call.</p>
+  </section>
+  <div class="doors">
+    <a class="card door" href="/parent">
+      <div class="icon saffron"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
+      <h2>Mummy's phone</h2>
+      <p class="muted">One big button. She speaks, Befikr answers in Gujarati. No typing, no menus, no forms.</p>
+    </a>
+    <a class="card door" href="/family">
+      <div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></div>
+      <h2>Rohan's dashboard</h2>
+      <p class="muted">Live status, alerts that need you, her medicines and readings, and the consultant report every three days.</p>
+    </a>
+    <a class="card door" href="https://github.com/Nemil21/befikr#claude-code-plugin">
+      <div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 17l6-5-6-5M12 19h8"/></svg></div>
+      <h2>In your terminal</h2>
+      <p class="muted">The Befikr plugin for Claude Code puts Mummy's status above your prompt and raises urgent alerts while you work.</p>
+      <pre class="code">/plugin install befikr --marketplace Nemil21/befikr</pre>
+    </a>
+  </div>
+</div>
+<script type="module">
+  import { LOGO } from "/common.js";
+  document.getElementById("brand").insertAdjacentHTML("afterbegin", LOGO);
+</script>
+</body>
+</html>

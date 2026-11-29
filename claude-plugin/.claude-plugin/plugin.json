@@ -1,0 +1,18 @@
+{
+  "name": "befikr",
+  "version": "0.1.0",
+  "description": "Your parent's care status above your prompt: urgent alerts as they happen, the latest Befikr report on /befikr, and tools to ask about her or send her a message.",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "serverUrl": {
+      "type": "string",
+      "title": "Befikr server URL",
+      "description": "Where your family's Befikr server runs, e.g. http://localhost:3000",
+      "default": "http://localhost:3000"
+    }
+  },
+  "author": {
+    "name": "Team Batting (Nemil Shah, Tavish Gupta)"
+  },
+  "license": "MIT"
+}

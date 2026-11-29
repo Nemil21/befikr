@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="gu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d5c4c">
+<title>Befikr for Mummy</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;600;700&family=Noto+Sans+Gujarati:wght@400;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="parent">
+  <header>
+    <h1 class="hello gu" id="hello">નમસ્તે, હંસાબેન</h1>
+    <div class="date" id="date"></div>
+    <div class="langs" role="group" aria-label="Language">
+      <button data-lang="gu" class="on">ગુજરાતી</button>
+      <button data-lang="hi">हिंदी</button>
+      <button data-lang="en">English</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <button class="mic" id="mic" aria-label="Tap and speak">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/></svg>
+      <span class="label gu" id="micLabel">બોલો</span>
+    </button>
+    <div class="heard gu" id="heard" aria-live="polite"></div>
+    <div id="bubbles" class="stack" style="width:min(640px,100%)"></div>
+
+    <form class="typebox" id="typebox">
+      <input id="typed" class="gu" autocomplete="off" placeholder="અથવા અહીં લખો">
+      <button class="btn" type="submit" aria-label="Send">→</button>
+    </form>
+
+    <details class="tryit">
+      <summary id="tryLabel">બોલવાના ઉદાહરણ (demo)</summary>
+      <div class="phrases" id="phrases"></div>
+    </details>
+  </main>
+</div>
+
+<script type="module">
+import { api, esc, speak } from "/common.js";
+
+const UI = {
+  gu: { hello: "નમસ્તે, હંસાબેન", speak: "બોલો", listening: "સાંભળું છું…", thinking: "સમજું છું…", type: "અથવા અહીં લખો",
+    tryit: "બોલવાના ઉદાહરણ (demo)", informed: "✓ રોહન ને જાણ કરી દીધી છે", replay: "ફરી સાંભળો", befikr: "બેફિકર", from: (n) => `${n} નો સંદેશ`,
+    nomic: "આ બ્રાઉઝરમાં માઇક નથી ચાલતું. Chrome માં ખોલો, અથવા નીચે લખો." },
+  hi: { hello: "नमस्ते, हंसाबेन", speak: "बोलिए", listening: "सुन रही हूँ…", thinking: "समझ रही हूँ…", type: "या यहाँ लिखिए",
+    tryit: "बोलने के उदाहरण (demo)", informed: "✓ रोहन को बता दिया है", replay: "फिर से सुनिए", befikr: "बेफ़िक्र", from: (n) => `${n} का संदेश`,
+    nomic: "इस ब्राउज़र में माइक नहीं चलता। Chrome में खोलिए, या नीचे लिखिए।" },
+  en: { hello: "Namaste, Hansaben", speak: "Speak", listening: "Listening…", thinking: "Thinking…", type: "Or type here",
+    tryit: "Things to try (demo)", informed: "✓ Rohan has been told", replay: "Play again", befikr: "Befikr", from: (n) => `Message from ${n}`,
+    nomic: "The mic doesn't work in this browser. Open it in Chrome, or type below." },
+};
+const PHRASES = [
+  ["gu", "સવારે BP ની ગોળી લીધી. BP 138 ઉપર 84 આવ્યું.", "Took my BP tablet. BP 138/84."],
+  ["gu", "આજે જયાબેન સાથે મંદિર ગઈ હતી, બહુ મજા આવી.", "Went to the temple with Jayaben, had a lovely time."],
+  ["gu", "BP ની ગોળી લીધી, પણ છાતીમાં ભારે લાગે છે અને BP 182 ઉપર 104 આવ્યું.", "Took my BP tablet, but my chest feels heavy and BP is 182/104. (urgent)"],
+  ["gu", "બેંક થી ફોન આવ્યો હતો, OTP માંગતા હતા.", "Someone from 'the bank' called asking for an OTP. (scam)"],
+  ["hi", "आज बहुत अकेलापन लग रहा है, रोहन से बात नहीं हुई।", "Feeling very lonely today, haven't talked to Rohan."],
+  ["en", "Kal raat neend nahi aayi, aur ghutne mein dard hai.", "Hinglish: couldn't sleep last night, knee hurts."],
+];
+const LOCALE = { gu: "gu-IN", hi: "hi-IN", en: "en-IN" };
+
+let lang = localStorage.getItem("befikr.lang") || "gu";
+const $ = (id) => document.getElementById(id);
+const mic = $("mic");
+const bubbles = $("bubbles");
+let busy = false;
+let speaking = Promise.resolve();
+
+function applyLang() {
+  const t = UI[lang];
+  document.documentElement.lang = lang;
+  $("hello").textContent = t.hello;
+  $("micLabel").textContent = t.speak;
+  $("typed").placeholder = t.type;
+  $("tryLabel").textContent = t.tryit;
+  document.querySelectorAll(".langs button").forEach((b) => b.classList.toggle("on", b.dataset.lang === lang));
+  $("date").textContent = new Intl.DateTimeFormat(LOCALE[lang], { weekday: "long", day: "numeric", month: "long" }).format(new Date());
+}
+
+document.querySelectorAll(".langs button").forEach((b) => b.addEventListener("click", () => {
+  lang = b.dataset.lang;
+  try { localStorage.setItem("befikr.lang", lang); } catch {}
+  applyLang();
+}));
+
+$("phrases").innerHTML = PHRASES.map(([l, text, en], i) =>
+  `<button data-i="${i}"><span class="gu">${esc(text)}</span><small>${esc(en)}</small></button>`).join("");
+$("phrases").addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (b) send(PHRASES[b.dataset.i][1]);
+});
+
+function addBubble({ who, text, kind = "", extra = "", speakLang }) {
+  const el = document.createElement("div");
+  el.className = `bubble gu ${kind}`;
+  el.innerHTML = `<div class="who">${esc(who)}<button class="replay">🔊 ${esc(UI[lang].replay)}</button></div><div>${esc(text)}</div>${extra}`;
+  el.querySelector(".replay").addEventListener("click", () => speak(text, speakLang));
+  bubbles.prepend(el);
+  while (bubbles.children.length > 3) bubbles.lastElementChild.remove();
+}
+
+function setMic(state) {
+  mic.classList.remove("listening", "thinking");
+  if (state) mic.classList.add(state);
+  $("micLabel").textContent = state === "listening" ? UI[lang].listening : state === "thinking" ? UI[lang].thinking : UI[lang].speak;
+}
+
+async function send(text) {
+  if (!text.trim() || busy) return;
+  busy = true;
+  $("heard").textContent = `“${text}”`;
+  setMic("thinking");
+  try {
+    const out = await api("/api/talk", { text });
+    const urgent = out.alerts.some((a) => a.level === "urgent");
+    addBubble({ who: UI[lang].befikr, text: out.reply, kind: urgent ? "urgent" : "",
+      extra: urgent ? `<div class="informed">${esc(UI[lang].informed)}</div>` : "", speakLang: out.entry.lang });
+    speaking = speaking.then(() => speak(out.reply, out.entry.lang));
+  } catch (err) {
+    addBubble({ who: "Befikr", text: err.message, speakLang: "en" });
+  } finally {
+    busy = false;
+    setMic(null);
+  }
+}
+
+$("typebox").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const v = $("typed").value;
+  $("typed").value = "";
+  send(v);
+});
+
+// Speech recognition (Chrome / Edge / Android Chrome).
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+mic.addEventListener("click", () => {
+  if (busy) return;
+  if (!SR) { $("heard").textContent = UI[lang].nomic; return; }
+  if (rec) { rec.stop(); return; }
+  speechSynthesis.cancel();
+  rec = new SR();
+  rec.lang = LOCALE[lang];
+  rec.interimResults = true;
+  rec.continuous = true;
+  let finalText = "";
+  let silence = null;
+  const resetSilence = () => { clearTimeout(silence); silence = setTimeout(() => rec?.stop(), 2500); };
+  rec.onresult = (e) => {
+    let interim = "";
+    finalText = "";
+    for (const r of e.results) (r.isFinal ? (finalText += r[0].transcript + " ") : (interim += r[0].transcript));
+    $("heard").textContent = (finalText + interim).trim();
+    resetSilence();
+  };
+  rec.onerror = (e) => { if (e.error !== "no-speech" && e.error !== "aborted") $("heard").textContent = `Mic: ${e.error}`; };
+  rec.onend = () => {
+    clearTimeout(silence);
+    rec = null;
+    setMic(null);
+    const text = (finalText || $("heard").textContent).trim();
+    if (text && !text.startsWith("“") && !text.startsWith("Mic:")) send(text);
+  };
+  $("heard").textContent = "";
+  setMic("listening");
+  rec.start();
+  resetSilence();
+});
+
+// Messages from the family arrive here and are read aloud.
+async function inbox() {
+  try {
+    const { messages } = await api("/api/parent/inbox", {});
+    for (const m of messages) {
+      addBubble({ who: UI[lang].from(m.from), text: m.line, kind: "family", speakLang: m.speak.lang });
+      speaking = speaking.then(() => speak(m.line, m.speak.lang));
+    }
+  } catch {}
+}
+setInterval(inbox, 4000);
+
+applyLang();
+</script>
+</body>
+</html>

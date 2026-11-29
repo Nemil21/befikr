@@ -1,0 +1,14 @@
+{
+  "name": "befikr",
+  "description": "Befikr, the voice-first care companion for parents who live alone, inside Claude Code.",
+  "owner": {
+    "name": "Team Batting"
+  },
+  "plugins": [
+    {
+      "name": "befikr",
+      "source": "./claude-plugin",
+      "description": "Your parent's care status above your Claude Code prompt, urgent alerts as they happen, and the Befikr report on /befikr."
+    }
+  ]
+}

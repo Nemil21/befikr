@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Befikr · Family</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;600;700&family=Noto+Sans+Gujarati:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar row spread">
+    <a class="brandmark" href="/" id="brand">Befikr</a>
+    <div class="row small">
+      <a href="/parent" target="_blank">Open Mummy's screen ↗</a>
+      <button class="btn ghost small noprint" id="reset" title="Reload the demo family">Reset demo</button>
+    </div>
+  </div>
+
+  <section class="card status-card" id="statusCard">
+    <div class="row spread">
+      <span class="pill" id="statusPill"><span class="dot"></span><span id="statusText">…</span></span>
+      <span class="small muted" id="engine"></span>
+    </div>
+    <h1 id="headline">Loading…</h1>
+    <div class="muted" id="lastSpoke"></div>
+  </section>
+
+  <div class="grid" style="margin-top:18px">
+    <div class="stack">
+      <section class="card">
+        <h2 class="section-title">Needs your attention</h2>
+        <div id="alerts"></div>
+      </section>
+
+      <section class="card">
+        <div class="row spread">
+          <h2 class="section-title" style="margin:0">Latest report</h2>
+          <span class="small muted" id="nextReport"></span>
+        </div>
+        <div id="report" style="margin-top:12px"></div>
+        <div class="row" style="margin-top:14px; flex-wrap:wrap">
+          <a class="btn" id="readReport" href="/report">Read the full report</a>
+          <button class="btn ghost" id="genReport">Write a new report now</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2 class="section-title">In her words</h2>
+        <div class="timeline" id="timeline"></div>
+      </section>
+    </div>
+
+    <div class="stack">
+      <section class="card">
+        <h2 class="section-title">Today's medicines</h2>
+        <table class="meds" id="meds"></table>
+      </section>
+
+      <section class="card">
+        <h2 class="section-title">Readings, last 10 days</h2>
+        <div class="vitals">
+          <div class="vital"><div class="small muted">BP</div><div class="num" id="bpNow">–</div><div class="small faint" id="bpWhen"></div></div>
+          <div class="vital"><div class="small muted">Sugar</div><div class="num" id="sugarNow">–</div><div class="small faint" id="sugarWhen"></div></div>
+        </div>
+        <svg class="chart" id="bpChart" viewBox="0 0 300 120" preserveAspectRatio="none" role="img" aria-label="Blood pressure chart"></svg>
+        <div class="small faint">Upper line systolic, lower line diastolic. Shaded: above 160/100.</div>
+        <svg class="chart" id="sugarChart" viewBox="0 0 300 120" preserveAspectRatio="none" role="img" aria-label="Sugar chart" style="margin-top:10px"></svg>
+      </section>
+
+      <section class="card">
+        <h2 class="section-title">Send Mummy a message</h2>
+        <p class="small muted" style="margin-top:0">She hears it on her phone, read aloud in her language.</p>
+        <div id="presets" style="margin-bottom:10px"></div>
+        <form class="msgbox" id="msgForm">
+          <input id="msg" placeholder="I'll call you on Sunday, Mummy" autocomplete="off">
+          <button class="btn">Send</button>
+        </form>
+        <div class="small muted" id="msgSent" style="margin-top:8px"></div>
+      </section>
+
+      <section class="card">
+        <h2 class="section-title">Tablets left</h2>
+        <div id="stock"></div>
+      </section>
+    </div>
+  </div>
+  <p class="small muted" style="margin:28px 0">Befikr is not a medical device. In an emergency in India, call 108 or 112.</p>
+</div>
+
+<script type="module">
+import { api, esc, LOGO } from "/common.js";
+const $ = (id) => document.getElementById(id);
+$("brand").insertAdjacentHTML("afterbegin", LOGO);
+
+const STATUS = {
+  green: { label: "All good", headline: (s) => `${s.parent.callName} is doing fine` },
+  amber: { label: "Needs attention", headline: (s) => `${s.alerts.length} thing${s.alerts.length > 1 ? "s" : ""} need${s.alerts.length > 1 ? "" : "s"} your attention` },
+  red: { label: "Urgent", headline: (s) => s.alerts.find((a) => a.level === "urgent")?.title || "Urgent" },
+};
+const fmt = (ts, o) => new Intl.DateTimeFormat("en-IN", { timeZone: "Asia/Kolkata", ...o }).format(new Date(ts));
+const when = (ts) => fmt(ts, { weekday: "short", hour: "numeric", minute: "2-digit" });
+let lastUrgent = null;
+
+function chart(svg, pts, keys, { min, max, band, color }) {
+  if (!pts.length) { svg.innerHTML = ""; return; }
+  const t0 = pts[0].ts, t1 = pts.at(-1).ts || t0 + 1;
+  const x = (t) => 6 + ((t - t0) / Math.max(1, t1 - t0)) * 288;
+  const y = (v) => 112 - ((Math.min(max, Math.max(min, v)) - min) / (max - min)) * 104;
+  let out = band ? `<rect x="0" y="0" width="300" height="${y(band)}" fill="var(--red-soft)"/>` : "";
+  keys.forEach((k, i) => {
+    const line = pts.map((p) => `${x(p.ts).toFixed(1)},${y(p[k]).toFixed(1)}`).join(" ");
+    out += `<polyline points="${line}" fill="none" stroke="${color[i]}" stroke-width="2.2" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
+    out += pts.map((p) => `<circle cx="${x(p.ts).toFixed(1)}" cy="${y(p[k]).toFixed(1)}" r="2.6" fill="${color[i]}"><title>${p[k]} · ${when(p.ts)}</title></circle>`).join("");
+  });
+  svg.innerHTML = out;
+}
+
+function render(s) {
+  const st = STATUS[s.status];
+  const card = $("statusCard");
+  card.className = `card status-card ${s.status}`;
+  $("statusPill").className = `pill ${s.status}`;
+  $("statusText").textContent = st.label;
+  $("headline").textContent = st.headline(s);
+  const last = s.entries[0];
+  $("lastSpoke").innerHTML = last ? `Last spoke to Befikr ${esc(s.lastSpokeAgo)}: <em>“${esc(last.english || last.text)}”</em>` : "";
+  $("engine").textContent = s.aiEnabled ? "Understanding: Claude" : "Understanding: offline rules";
+  const urgent = s.alerts.find((a) => a.level === "urgent");
+  if (urgent && urgent.id !== lastUrgent) { card.classList.add("flash"); document.title = "⚠ Befikr · Urgent"; }
+  if (!urgent) document.title = "Befikr · Family";
+  lastUrgent = urgent?.id || null;
+
+  $("alerts").innerHTML = s.alerts.length ? s.alerts.map((a) => `
+    <div class="alert">
+      <span class="lvl ${a.level}"></span>
+      <div><h3>${esc(a.title)}</h3><div class="small muted">${esc(a.detail)}</div><div class="action"><strong>What to do:</strong> ${esc(a.action)}</div></div>
+      <button class="btn ghost small" data-ack="${a.id}">${a.level === "urgent" ? "I've called her" : "Done"}</button>
+    </div>`).join("") : `<p class="muted" style="margin:0">Nothing right now. Befikr will tell you the moment something needs you.</p>`;
+
+  const r = s.reports[0];
+  $("report").innerHTML = r ? `<div class="row" style="gap:8px"><span class="pill ${r.status}"><span class="dot"></span>${fmt(r.ts, { day: "numeric", month: "short" })}</span></div>
+    <h3 style="font-size:22px; margin-top:8px">${esc(r.headline)}</h3>` : `<p class="muted">The first report arrives after three days.</p>`;
+  $("readReport").href = r ? `/report?id=${r.id}` : "/report";
+  const hrs = Math.max(0, Math.round((s.nextReportAt - s.now) / 3600000));
+  $("nextReport").textContent = `Next report in ${hrs >= 24 ? `${Math.round(hrs / 24)} days` : `${hrs}h`}`;
+
+  $("timeline").innerHTML = s.entries.slice(0, 14).map((e) => {
+    const chips = e.events.map((x) => {
+      const red = x.red || (x.type === "scam");
+      const label = x.type === "medicine" ? `${x.status === "taken" ? "✓" : "✗"} ${x.name.split(" ")[0]}` : x.kind === "bp" ? `BP ${x.systolic}/${x.diastolic}`
+        : x.kind === "sugar" ? `Sugar ${x.value}` : x.type === "symptom" ? x.name : x.type === "mood" ? x.mood : x.type === "activity" ? x.what
+        : x.type === "food" ? (x.what || x.flag) : x.type === "sleep" ? `${x.quality} sleep` : x.type === "scam" ? "scam call?" : x.what || x.type;
+      return `<span class="chip ${red ? "red" : x.status === "missed" ? "amber" : ""}">${esc(label)}</span>`;
+    }).join("");
+    return `<div class="item"><div class="small faint">${when(e.ts)}${e.by === "claude" ? " · Claude" : ""}</div>
+      <div class="said gu">“${esc(e.text)}”</div>${e.english ? `<div class="en">${esc(e.english)}</div>` : ""}<div>${chips}</div></div>`;
+  }).join("");
+
+  $("meds").innerHTML = s.today.meds.map((m) => `<tr><td>${esc(m.name)}<div class="small faint">${esc(m.purpose)} · ${m.slot}</div></td>
+    <td style="text-align:right" class="tick ${m.status}">${m.status === "taken" ? "✓ Taken" : m.status === "missed" ? "✗ Missed" : "Not mentioned yet"}</td></tr>`).join("");
+
+  const bp = s.today.lastBp, sg = s.today.lastSugar;
+  $("bpNow").textContent = bp ? `${bp.systolic}/${bp.diastolic}` : "–";
+  $("bpWhen").textContent = bp ? when(bp.ts) : "";
+  $("sugarNow").textContent = sg ? sg.value : "–";
+  $("sugarWhen").textContent = sg ? when(sg.ts) : "";
+  chart($("bpChart"), s.bp, ["systolic", "diastolic"], { min: 60, max: 200, band: 160, color: ["var(--brand)", "var(--saffron)"] });
+  chart($("sugarChart"), s.sugar, ["value"], { min: 60, max: 320, band: 250, color: ["var(--brand)"] });
+
+  $("stock").innerHTML = s.stock.map((m) => `<div class="row spread" style="padding:6px 0"><span>${esc(m.name)}</span>
+    <span class="${m.daysLeft !== null && m.daysLeft <= 5 ? "pill amber" : "muted"}">${m.daysLeft === null ? "–" : `${m.daysLeft} days`}</span></div>`).join("");
+}
+
+async function refresh() {
+  try { render(await api("/api/state")); } catch (e) { $("headline").textContent = "Can't reach Befikr"; }
+}
+
+document.addEventListener("click", async (e) => {
+  const ack = e.target.closest("[data-ack]");
+  if (ack) { ack.disabled = true; await api("/api/alerts/ack", { id: ack.dataset.ack, by: "dashboard" }); refresh(); }
+});
+$("genReport").addEventListener("click", async (e) => {
+  e.target.disabled = true;
+  e.target.textContent = "Writing…";
+  const r = await api("/api/reports/generate", {});
+  location.href = `/report?id=${r.id}`;
+});
+async function sendMessage(text) {
+  if (!text) return;
+  await api("/api/messages", { text, from: "Rohan" });
+  $("msgSent").textContent = `Sent: “${text}”. Mummy will hear it on her phone.`;
+  refresh();
+}
+$("msgForm").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const text = $("msg").value.trim();
+  $("msg").value = "";
+  sendMessage(text);
+});
+api("/api/presets").then(({ messages }) => {
+  $("presets").innerHTML = messages.map((m) => `<button class="chip" style="border:0" data-preset="${esc(m)}">${esc(m)}</button>`).join("");
+});
+$("presets").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-preset]");
+  if (b) sendMessage(b.dataset.preset);
+});
+$("reset").addEventListener("click", async () => {
+  await api("/api/demo/reset", {});
+  refresh();
+});
+
+refresh();
+setInterval(refresh, 4000);
+</script>
+</body>
+</html>
