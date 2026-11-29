@@ -160,5 +160,5 @@ pre.code { background: var(--brand-soft); color: var(--ink); padding: 12px 14px;
 .report li { margin: 8px 0; }
 .report table { width: 100%; border-collapse: collapse; font-size: 15px; }
 .report th, .report td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
-.quote { border-left: 3px solid var(--brand); padding: 2px 0 2px 12px; margin: 10px 0; }
+.quote { border-left: 1px solid var(--line); padding: 2px 0 2px 14px; margin: 12px 0; }
 @media print { .noprint { display: none !important; } body { background: #fff; } .card { box-shadow: none; } }
