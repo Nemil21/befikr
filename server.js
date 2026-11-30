@@ -92,13 +92,14 @@ function publicState() {
     lastSpokeAgo: last ? ago(last.ts, now) : null,
     alerts: openAlerts(now),
     today: todaySnapshot(now),
-    bp: series("bp"),
+    bp: series("bp", 14),
     sugar: series("sugar"),
-    stock: db.parent.medicines.map((m) => ({ name: m.name, daysLeft: stockDaysLeft(m, now),
+    stock: db.parent.medicines.map((m) => ({ name: m.name, purpose: m.purpose, daysLeft: stockDaysLeft(m, now),
       left: m.stock ? Math.max(0, m.stock.count - Math.floor(Math.max(0, now - m.stock.asOf) / DAY) * m.times.length) : null })),
     doses: weekDoses(now),
     entries: db.entries.slice(-40).reverse(),
-    reports: db.reports.map((r) => ({ id: r.id, ts: r.ts, status: r.status, headline: r.narrative.headline })).reverse(),
+    reports: db.reports.map((r) => ({ id: r.id, ts: r.ts, from: r.from, to: r.to, status: r.status, headline: r.narrative.headline,
+      attention: r.narrative.attention.map((a) => a.title) })).reverse(),
     nextReportAt: nextReportAt(),
     messages: db.messages.slice(-10).reverse(),
     thresholds: THRESHOLDS,
@@ -279,6 +280,15 @@ const routes = {
     store.save();
     background(notifyReport(db, r));
     return r;
+  },
+
+  // The report page's "Send to family": the same email and messages a new report gets.
+  "POST /api/reports/send": async (body) => {
+    const r = db.reports.find((x) => x.id === body.id) || db.reports.at(-1);
+    if (!r) return [404, { error: "no report yet" }];
+    const note = await notifyReport(db, r);
+    store.save();
+    return { sends: note?.sends || [] };
   },
 
   "POST /api/messages": async (body) => {
