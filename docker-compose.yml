@@ -20,6 +20,15 @@ services:
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - BEFIKR_MODEL=${BEFIKR_MODEL:-claude-opus-5-5}
       - BEFIKR_FAST_MODEL=${BEFIKR_FAST_MODEL:-claude-haiku-5-5}
+      # Sarvam AI hears her and speaks back in Indian languages, in any browser.
+      # Without a key the browser's own speech is used.
+      - SARVAM_API_KEY=${SARVAM_API_KEY:-}
+      - SARVAM_STT_MODEL=${SARVAM_STT_MODEL:-saaras:v4}
+      - SARVAM_STT_MODE=${SARVAM_STT_MODE:-transcribe}
+      - SARVAM_TTS_MODEL=${SARVAM_TTS_MODEL:-bulbul:v4-flash}
+      - SARVAM_TTS_SPEAKER=${SARVAM_TTS_SPEAKER:-}
+      - SARVAM_TTS_PACE=${SARVAM_TTS_PACE:-0.85}
+      - SARVAM_TTS_LOUDNESS=${SARVAM_TTS_LOUDNESS:-1.4}
       # Email goes to the bundled Mailpit inbox (http://localhost:8025) unless
       # you point SMTP_URL at a real mail server.
       - SMTP_URL=${SMTP_URL:-smtp://mailpit:1025}

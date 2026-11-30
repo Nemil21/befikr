@@ -41,7 +41,7 @@
 </div>
 
 <script type="module">
-import { api, esc, speak } from "/common.js";
+import { api, esc, speak, hush, unlockAudio } from "/common.js";
 
 const UI = {
   gu: {
@@ -51,6 +51,7 @@ const UI = {
     unheard: "કંઈ સંભળાયું નહીં. ફરી દબાવો.", call: "108 પર ફોન કરો", from: (n) => `${n}નો સંદેશ`,
     nomic: (s) => `આ ફોનમાં માઇક ચાલતું નથી. ${s}ને કહો.`, denied: (s) => `માઇક બંધ છે. ${s}ને કહો.`,
     offline: "અત્યારે જોડાણ નથી. થોડી વાર પછી ફરી દબાવો.",
+    browser: (s) => `આ બ્રાઉઝરમાં સાંભળવાનું ચાલતું નથી. ${s}ને કહો.`,
   },
   hi: {
     hello: (n) => `नमस्ते, ${n}`, speak: "बोलिए", listening: "सुन रही हूँ…", thinking: "एक पल…",
@@ -59,6 +60,7 @@ const UI = {
     unheard: "कुछ सुनाई नहीं दिया। फिर से दबाइए।", call: "108 पर फोन कीजिए", from: (n) => `${n} का संदेश`,
     nomic: (s) => `इस फ़ोन में माइक नहीं चल रहा। ${s} को बताइए।`, denied: (s) => `माइक बंद है। ${s} को बताइए।`,
     offline: "अभी जुड़ नहीं पा रहे। थोड़ी देर बाद फिर दबाइए।",
+    browser: (s) => `इस ब्राउज़र में सुनना नहीं चलता। ${s} को बताइए।`,
   },
   en: {
     hello: (n) => `Namaste, ${n}`, speak: "Speak", listening: "Listening…", thinking: "One moment…",
@@ -67,6 +69,7 @@ const UI = {
     unheard: "I didn't hear anything. Press again.", call: "Call 108", from: (n) => `Message from ${n}`,
     nomic: (s) => `The microphone doesn't work on this phone. Tell ${s}.`, denied: (s) => `The microphone is off. Tell ${s}.`,
     offline: "Can't connect right now. Press again in a little while.",
+    browser: (s) => `This browser can't listen. Tell ${s}.`,
   },
 };
 const LOCALE = { gu: "gu-IN", hi: "hi-IN", en: "en-IN" };
@@ -81,7 +84,7 @@ const PHRASES = [
 
 const $ = (id) => document.getElementById(id);
 const talkBtn = $("talk");
-let me = { lang: "gu", name: "", family: "" };
+let me = { lang: "gu", name: "", family: "", voice: false };
 let t = UI.gu;
 let state = "idle"; // idle | listening | thinking
 let speaking = Promise.resolve();
@@ -133,15 +136,17 @@ function chime(up = true) {
   } catch {}
 }
 
+function answer(out, hint) {
+  show({ text: out.reply, kind: out.urgent ? "urgent" : "" });
+  setState("idle", hint);
+  speaking = speaking.then(() => speak(out.reply, out.entry.lang, out.speak?.audio)).then(flush);
+}
+
 async function send(text) {
   if (!text.trim() || state === "thinking") return;
   setState("thinking", `“${text}”`);
   try {
-    const out = await api("/api/talk", { text });
-    const urgent = out.urgent;
-    show({ text: out.reply, kind: urgent ? "urgent" : "" });
-    setState("idle");
-    speaking = speaking.then(() => speak(out.reply, out.entry.lang)).then(flush);
+    answer(await api("/api/talk", { text }));
   } catch {
     setState("idle", t.offline);
     flush();
@@ -149,11 +154,83 @@ async function send(text) {
 }
 
 // ---------- listening ----------
+// With Sarvam on, the phone records her and the server listens, in any
+// browser. Otherwise the browser's own speech recognition listens.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const canRecord = () => Boolean(window.MediaRecorder && navigator.mediaDevices?.getUserMedia);
 let rec = null;
+let clip = null;
+
+async function record() {
+  hush();
+  navigator.vibrate?.(40);
+  chime(true);
+  setState("listening");
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch (e) {
+    return setState("idle", e?.name === "NotAllowedError" ? t.denied(me.family || "family") : t.nomic(me.family || "family"));
+  }
+  const recorder = new MediaRecorder(stream);
+  const parts = [];
+  audio ||= new AudioContext();
+  audio.resume?.();
+  const source = audio.createMediaStreamSource(stream);
+  const meter = audio.createAnalyser();
+  meter.fftSize = 1024;
+  source.connect(meter);
+  const samples = new Float32Array(meter.fftSize);
+  const started = Date.now();
+  let spoke = 0;
+  // The same feel as before: 4 s of quiet after she speaks ends it, 8 s with
+  // nothing heard gives up, and a clip never runs past the 30 s Sarvam takes.
+  const tick = setInterval(() => {
+    meter.getFloatTimeDomainData(samples);
+    const level = Math.sqrt(samples.reduce((sum, x) => sum + x * x, 0) / samples.length);
+    const now = Date.now();
+    if (level > 0.02) spoke = now;
+    if ((spoke && now - spoke > 4000) || (!spoke && now - started > 8000) || now - started > 28000) stop();
+  }, 100);
+  const stop = () => { if (recorder.state !== "inactive") recorder.stop(); };
+  recorder.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+  recorder.onstop = () => {
+    clearInterval(tick);
+    source.disconnect();
+    stream.getTracks().forEach((track) => track.stop());
+    clip = null;
+    if (Date.now() - started < 600 || !parts.length) {
+      chime(false);
+      setState("idle", t.unheard);
+      return flush();
+    }
+    sendAudio(new Blob(parts, { type: recorder.mimeType || "audio/webm" }));
+  };
+  clip = { stop };
+  recorder.start();
+}
+
+async function sendAudio(blob) {
+  setState("thinking");
+  try {
+    const res = await fetch("/api/parent/audio", { method: "POST", headers: { "content-type": blob.type || "audio/webm" }, body: blob });
+    if (!res.ok) throw new Error(res.statusText);
+    const out = await res.json();
+    if (!out.heard) {
+      chime(false);
+      setState("idle", t.unheard);
+      return flush();
+    }
+    answer(out, `“${out.heard}”`);
+  } catch {
+    if (SR && !navigator.brave) me.voice = false; // the browser listens next time
+    setState("idle", t.offline);
+    flush();
+  }
+}
 
 function listen() {
-  speechSynthesis.cancel();
+  hush();
   navigator.vibrate?.(40);
   chime(true);
   rec = new SR();
@@ -173,7 +250,7 @@ function listen() {
   };
   rec.onerror = (e) => {
     if (e.error === "not-allowed" || e.error === "service-not-allowed") failed = t.denied(me.family || "family");
-    else if (e.error === "network") failed = t.offline;
+    else if (e.error === "network") failed = navigator.brave ? t.browser(me.family || "family") : t.offline;
   };
   rec.onend = () => {
     clearTimeout(quiet);
@@ -190,8 +267,11 @@ function listen() {
 
 talkBtn.addEventListener("click", () => {
   if (state === "thinking") return;
-  if (state === "listening") return rec?.stop();
-  if (!SR) return setState("idle", t.nomic(me.family || "family"));
+  if (state === "listening") return rec ? rec.stop() : clip?.stop();
+  unlockAudio();
+  if (me.voice && canRecord()) return record();
+  // Brave has the API but not the service behind it, so it can't listen either.
+  if (!SR || navigator.brave) return setState("idle", t.browser(me.family || "family"));
   listen();
 });
 
@@ -199,7 +279,7 @@ talkBtn.addEventListener("click", () => {
 function showMessage(m) {
   show({ text: m.line, kind: "family" });
   chime(true);
-  speaking = speaking.then(() => speak(m.line, m.speak.lang));
+  speaking = speaking.then(() => speak(m.line, m.speak.lang, m.speak.audio));
 }
 
 async function inbox() {

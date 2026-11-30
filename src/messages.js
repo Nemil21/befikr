@@ -1,6 +1,7 @@
 // Messages from the family to her, read aloud on her screen. The dashboard,
 // Claude Code and the Telegram bot all send through here.
 import { translateForParent } from "./ai.js";
+import { translate as sarvamTranslate, genderOf } from "./sarvam.js";
 import { id } from "./util.js";
 
 // Quick messages the family can send without any AI: each has a ready
@@ -17,7 +18,10 @@ export const PRESET_MESSAGES = [
 export async function sendToParent(db, text, member) {
   const m = { id: id("ms"), ts: Date.now(), from: member?.name || "Family", text, delivered: null };
   const preset = PRESET_MESSAGES.find((x) => x.en === text);
-  m.textForParent = preset?.[db.parent.language] || (await translateForParent(text, db.parent.language));
+  const lang = db.parent.language;
+  // Sarvam's colloquial translation first, matched to who is speaking, then the model, then English.
+  m.textForParent = preset?.[lang] || (await sarvamTranslate(text, lang, { gender: genderOf(member?.relation) }))
+    || (await translateForParent(text, lang));
   db.messages.push(m);
   return m;
 }

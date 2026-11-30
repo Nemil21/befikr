@@ -16,6 +16,7 @@ import { ask, openAlerts as openAlertsOf } from "./src/ask.js";
 import { PRESET_MESSAGES, sendToParent } from "./src/messages.js";
 import { botName, checkSecret, createLinkCode, onUpdate, startTelegram, telegramReady } from "./src/telegram.js";
 import { channelStatus, contactsOf, deliver, notifyAlerts, notifyReport, testMessage, CHANNELS, KINDS, VALID } from "./src/notify.js";
+import { sarvamEnabled, transcribe, keytermsFor, queueVoice, voiceFor } from "./src/sarvam.js";
 import { DAY, ago, fmtDay, fmtTime, localDate, gujaratiToDevanagari } from "./src/util.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -103,6 +104,22 @@ function statusView() {
   };
 }
 
+// What she said, understood and answered: the same path for typed text and her voice.
+async function hear(text, extra = {}) {
+  const { entry, raised, urgent } = await talk(db, text, Date.now());
+  Object.assign(entry, extra);
+  store.save();
+  if (raised.length) background(notifyAlerts(db, raised));
+  return {
+    entry,
+    reply: entry.reply,
+    speak: { text: entry.lang === "gu" ? gujaratiToDevanagari(entry.reply) : entry.reply, lang: entry.lang, audio: queueVoice(entry.reply, entry.lang, db.parent.voice) },
+    alerts: raised,
+    urgent,
+    status: statusOf(db),
+  };
+}
+
 // ---------- http plumbing ----------
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
@@ -117,6 +134,21 @@ function send(res, code, body, type = "application/json; charset=utf-8") {
 
 class BadRequest extends Error {
   constructor(code, message) { super(message); this.code = code; }
+}
+
+// Her voice clip as the browser recorded it. Like JSON, an audio body can't
+// come from a cross-site form without the browser asking first.
+async function readAudio(req) {
+  const mime = String(req.headers["content-type"] || "");
+  if (!mime.startsWith("audio/")) throw new BadRequest(415, "Send audio.");
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 5_000_000) throw new BadRequest(413, "That's too long.");
+    chunks.push(chunk);
+  }
+  return { audio: Buffer.concat(chunks), mime };
 }
 
 // JSON only: a cross-site form can't send it without the browser asking first.
@@ -150,29 +182,33 @@ const routes = {
     if (q.get("from") === "claude-code") db.meta.claudeCodeSeenAt = Date.now();
     return statusView();
   },
-  // What the parent's screen needs: her name, her language, and her son's name.
+  // What the parent's screen needs: her name, her language, her son's name,
+  // and whether the server listens (Sarvam) or the browser does.
   "GET /api/parent/me": () => {
     const p = db.parent;
     const lang = p.language;
     const son = p.family[0];
-    return { lang, name: p.nameLocal?.[lang] || p.name, family: son ? son.nameLocal?.[lang] || son.name : null };
+    return { lang, name: p.nameLocal?.[lang] || p.name, family: son ? son.nameLocal?.[lang] || son.name : null, voice: sarvamEnabled() };
   },
   "GET /api/presets": () => ({ messages: PRESET_MESSAGES.map((x) => x.en) }),
 
   "POST /api/talk": async (body) => {
     const text = String(body.text || "").trim().slice(0, 2000);
     if (!text) return [400, { error: "Say something first." }];
-    const { entry, raised, urgent } = await talk(db, text, Date.now());
-    store.save();
-    if (raised.length) background(notifyAlerts(db, raised));
-    return {
-      entry,
-      reply: entry.reply,
-      speak: { text: entry.lang === "gu" ? gujaratiToDevanagari(entry.reply) : entry.reply, lang: entry.lang },
-      alerts: raised,
-      urgent,
-      status: statusOf(db),
-    };
+    return hear(text);
+  },
+  // Her voice, heard by Sarvam in whichever language she speaks, then the same path as typed text.
+  "POST /api/parent/audio": async ({ audio, mime }) => {
+    if (!sarvamEnabled()) return [503, { error: "Listening on the server is off." }];
+    const heard = await transcribe(audio, mime, { keyterms: keytermsFor(db.parent) });
+    if (!heard) return [502, { error: "Couldn't hear that right now." }];
+    if (!heard.text) return { heard: "" };
+    const out = await hear(heard.text.slice(0, 2000), { heardBy: "sarvam", heardLanguage: heard.languageCode });
+    return { ...out, heard: heard.text, heardLanguage: heard.languageCode };
+  },
+  "GET /api/parent/voice": async (_, q) => {
+    const audio = await voiceFor(q.get("k"));
+    return audio ? { raw: audio, type: "audio/mpeg" } : [404, { error: "not found" }];
   },
 
   "POST /api/alerts/ack": (body) => {
@@ -224,7 +260,7 @@ const routes = {
       const speakLang = m.textForParent ? lang : "en";
       const from = db.parent.family.find((f) => f.name === m.from)?.nameLocal?.[speakLang] || m.from;
       const line = speakLang === "gu" ? `${from} નો સંદેશ છે: ${said}` : speakLang === "hi" ? `${from} का संदेश है: ${said}` : `A message from ${m.from}: ${said}`;
-      return { ...m, line, speak: { text: speakLang === "gu" ? gujaratiToDevanagari(line) : line, lang: speakLang } };
+      return { ...m, line, speak: { text: speakLang === "gu" ? gujaratiToDevanagari(line) : line, lang: speakLang, audio: queueVoice(line, speakLang, db.parent.voice) } };
     });
     return { messages };
   },
@@ -300,12 +336,13 @@ async function telegramWebhook(req, res, secret) {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
-  const handler = routes[`${req.method} ${url.pathname}`];
+  const key = `${req.method} ${url.pathname}`;
+  const handler = routes[key];
   const hook = !handler && req.method === "POST" && url.pathname.match(/^\/api\/telegram\/([\w-]{1,256})$/);
   if (hook) return telegramWebhook(req, res, hook[1]).catch((err) => send(res, err instanceof BadRequest ? err.code : 500, { error: err.message }));
   if (!handler) return req.method === "GET" ? serveStatic(res, url.pathname) : send(res, 404, { error: "not found" });
   try {
-    const body = req.method === "POST" ? await readJson(req) : {};
+    const body = req.method !== "POST" ? {} : key === "POST /api/parent/audio" ? await readAudio(req) : await readJson(req);
     const out = await handler(body, url.searchParams);
     if (Array.isArray(out)) return send(res, out[0], out[1]);
     if (typeof out === "string") return send(res, 200, out, "text/markdown; charset=utf-8");
@@ -345,6 +382,7 @@ server.listen(PORT, () => {
   console.log(`  Understanding her:      ${ai.understand.length ? via(ai.understand) : "offline rules (set ANTHROPIC_API_KEY or LLM_PROVIDER, see .env.example)"}`);
   console.log(`  Reports and answers:    ${via(ai.report)} / ${via(ai.answer)}`);
   for (const problem of llmProblems()) console.log(`  ! AI setting ignored:   ${problem}`);
+  console.log(`  Her voice:              ${sarvamEnabled() ? "Sarvam (SARVAM_API_KEY set): listening, speaking and translating" : "the browser's own speech (set SARVAM_API_KEY for Sarvam)"}`);
   const ready = Object.entries(channelStatus()).filter(([, c]) => c.ready).map(([, c]) => c.label);
   console.log(`  Family alerts by:       ${ready.length ? ready.join(", ") : "dashboard only (see .env.example to add email and messages)"}`);
   startTelegram(() => db, store.save).then((mode) => {
