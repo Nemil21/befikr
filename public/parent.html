@@ -39,6 +39,7 @@
     <form class="write" id="write">
       <label><span class="icon" style="width:22px;height:22px"><img src="/assets/kbd.svg" width="19.98" height="14.48" alt=""></span>
         <input id="written" autocomplete="off" enterkeyhint="send"></label>
+      <button class="flow-btn" type="button" id="flowBtn" aria-pressed="false"><img src="/assets/wispr-flow.svg" width="64" height="18" alt="Wispr Flow"></button>
       <button class="round" type="submit" id="sendBtn"><span class="icon" style="width:24px;height:24px"><img src="/assets/send.svg" width="22" height="22" alt=""></span></button>
     </form>
     <div id="calls" hidden style="display:contents"></div>
@@ -79,7 +80,7 @@ const UI = {
   gu: {
     hello: (n) => `નમસ્તે, ${n}`, speak: "દબાવો અને બોલો", again: "ફરી બોલો", listening: "સાંભળું છું…", calm: "આરામથી બોલો",
     stopLabel: "રોકવા દબાવો", autostop: "તમે અટકશો એટલે આપમેળે બંધ થશે", thinking: "એક ક્ષણ…", speaking: "બોલી રહ્યું છે…",
-    idle: "બટન દબાવીને બોલો", go: "બોલો, હું સાંભળું છું", stop: "પૂરું થાય એટલે ફરી દબાવો", question: "આજનો સવાલ", write: "અથવા અહીં લખો…", send: "મોકલો",
+    idle: "બટન દબાવીને બોલો", go: "બોલો, હું સાંભળું છું", stop: "પૂરું થાય એટલે ફરી દબાવો", question: "આજનો સવાલ", write: "અથવા અહીં લખો…", send: "મોકલો", flow: "Wispr Flow થી બોલો, પછી થોભો…", flowLabel: "Wispr Flow થી બોલો",
     prompt: { morning: "સવારની ગોળી લીધી? BP માપ્યું?", afternoon: "જમી લીધું? કેવું લાગે છે?", night: "આજનો દિવસ કેવો ગયો? રાતની ગોળી લીધી?" },
     unheard: "કંઈ સંભળાયું નહીં. ફરી દબાવો.", call: "108 પર ફોન કરો", callFam: (s) => `${s}ને ફોન કરો`, sent: (s) => `${s}ને સંદેશ મોકલ્યો`,
     nomic: (s) => `આ ફોનમાં માઇક ચાલતું નથી. ${s}ને કહો.`, denied: (s) => `માઇક બંધ છે. ${s}ને કહો.`,
@@ -92,7 +93,7 @@ const UI = {
   hi: {
     hello: (n) => `नमस्ते, ${n}`, speak: "दबाइए और बोलिए", again: "फिर से बोलिए", listening: "सुन रही हूँ…", calm: "आराम से बोलिए",
     stopLabel: "रोकने के लिए दबाइए", autostop: "आप रुकेंगी तो अपने आप बंद हो जाएगा", thinking: "एक पल…", speaking: "बोल रहा है…",
-    idle: "बटन दबाइए और बोलिए", go: "बोलिए, मैं सुन रही हूँ", stop: "बात पूरी हो तो फिर दबाइए", question: "आज का सवाल", write: "या यहाँ लिखिए…", send: "भेजिए",
+    idle: "बटन दबाइए और बोलिए", go: "बोलिए, मैं सुन रही हूँ", stop: "बात पूरी हो तो फिर दबाइए", question: "आज का सवाल", write: "या यहाँ लिखिए…", send: "भेजिए", flow: "Wispr Flow से बोलिए, फिर रुकिए…", flowLabel: "Wispr Flow से बोलिए",
     prompt: { morning: "सुबह की गोली ली? BP नापा?", afternoon: "खाना खा लिया? कैसा लग रहा है?", night: "आज का दिन कैसा रहा? रात की गोली ली?" },
     unheard: "कुछ सुनाई नहीं दिया। फिर से दबाइए।", call: "108 पर फोन कीजिए", callFam: (s) => `${s} को फोन कीजिए`, sent: (s) => `${s} को संदेश भेजा`,
     nomic: (s) => `इस फ़ोन में माइक नहीं चल रहा। ${s} को बताइए।`, denied: (s) => `माइक बंद है। ${s} को बताइए।`,
@@ -105,7 +106,7 @@ const UI = {
   en: {
     hello: (n) => `Namaste, ${n}`, speak: "Press and speak", again: "Speak again", listening: "Listening…", calm: "Take your time",
     stopLabel: "Press to stop", autostop: "It stops by itself when you pause", thinking: "One moment…", speaking: "Speaking…",
-    idle: "Press the button and speak", go: "Go ahead, I'm listening", stop: "Press again when you're done", question: "Today's question", write: "Or type here…", send: "Send",
+    idle: "Press the button and speak", go: "Go ahead, I'm listening", stop: "Press again when you're done", question: "Today's question", write: "Or type here…", send: "Send", flow: "Speak with Wispr Flow, then pause…", flowLabel: "Speak with Wispr Flow",
     prompt: { morning: "Did you take your morning tablets? Checked your BP?", afternoon: "Have you eaten? How are you feeling?", night: "How was your day? Taken your night tablets?" },
     unheard: "I didn't hear anything. Press again.", call: "Call 108", callFam: (s) => `Call ${s}`, sent: (s) => `Message sent to ${s}`,
     nomic: (s) => `The microphone doesn't work on this phone. Tell ${s}.`, denied: (s) => `The microphone is off. Tell ${s}.`,
@@ -262,7 +263,7 @@ function answer(out, heard) {
   });
 }
 
-async function send(text) {
+async function send(text, extra = {}) {
   if (!text.trim() || state === "thinking") return;
   showTab("talk");
   convo.said = text.trim();
@@ -270,7 +271,7 @@ async function send(text) {
   convo.incoming = null;
   setState("thinking");
   try {
-    answer(await api("/api/talk", { text }));
+    answer(await api("/api/talk", { text, ...extra }));
   } catch {
     setState("idle", t.offline);
     flush();
@@ -412,8 +413,41 @@ $("write").addEventListener("submit", (e) => {
   if (state !== "idle" || !v.trim()) return;
   $("written").value = "";
   unlockAudio();
-  send(v);
+  const heardBy = flow.on ? "wispr-flow" : undefined;
+  flowOff();
+  send(v, heardBy ? { heardBy } : {});
 });
+
+// ---------- Wispr Flow ----------
+// On a phone, Wispr Flow is a keyboard (iPhone) or a floating bubble (Android)
+// that types what you say into whichever text box is focused. This button
+// focuses hers with the keyboard up; Flow does the listening and transcribing.
+// Dictation lands in one go, so after a burst and a short pause it sends itself.
+const flow = { on: false, timer: null };
+const written = $("written");
+function flowOff() {
+  flow.on = false;
+  clearTimeout(flow.timer);
+  $("write").classList.remove("flowing");
+  $("flowBtn").setAttribute("aria-pressed", "false");
+  written.placeholder = t.write;
+}
+$("flowBtn").addEventListener("click", () => {
+  if (flow.on) { flowOff(); return; }
+  unlockAudio();
+  flow.on = true;
+  $("write").classList.add("flowing");
+  $("flowBtn").setAttribute("aria-pressed", "true");
+  written.placeholder = t.flow;
+  written.focus();
+});
+written.addEventListener("input", (e) => {
+  if (!flow.on) return;
+  clearTimeout(flow.timer);
+  const burst = (e.data?.length || 0) > 2 || /Dictation|Replacement|Paste/.test(e.inputType || "");
+  if (burst && written.value.trim().length > 3) flow.timer = setTimeout(() => $("write").requestSubmit(), 1800);
+});
+written.addEventListener("keydown", () => clearTimeout(flow.timer)); // she's typing, not dictating
 
 // ---------- messages from the family ----------
 let messages = [];
@@ -517,7 +551,8 @@ async function start() {
   try { me = await api("/api/parent/me"); } catch {}
   t = UI[me.lang] || UI.gu;
   document.documentElement.lang = me.lang;
-  $("written").placeholder = t.write;
+  $("written").placeholder = flow?.on ? t.flow : t.write;
+  $("flowBtn").setAttribute("aria-label", t.flowLabel);
   $("written").setAttribute("aria-label", t.write);
   $("sendBtn").setAttribute("aria-label", t.send);
   $("tabTalkLabel").textContent = t.tabTalk;

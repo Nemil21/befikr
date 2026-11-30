@@ -222,7 +222,7 @@ function renderWords(s) {
       <time datetime="${new Date(e.ts).toISOString()}">${esc(whenSaid(e.ts, s.now))}</time>
       <q lang="${esc(e.lang || "gu")}">${esc(e.text)}</q>
       ${e.english && e.english !== e.text ? `<p class="en">${esc(e.english)}</p>` : ""}
-      <div class="tags">${tagsOf(e).map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>
+      <div class="tags">${[...(e.heardBy === "wispr-flow" ? ["Wispr Flow"] : []), ...tagsOf(e)].map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>
     </div>`).join("") || `<p class="empty">${s.entries.length ? "Nothing of this kind today." : "She hasn't spoken to Befikr yet."}</p>`;
 }
 

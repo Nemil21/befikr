@@ -82,6 +82,10 @@ body { font-family: "Noto Sans Gujarati", "Noto Sans Devanagari", var(--font); }
 .write label { flex: 1 0 0; min-width: 0; height: 60px; display: flex; gap: 10px; align-items: center; padding: 0 18px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; }
 .write input { flex: 1 0 0; min-width: 0; border: 0; background: none; outline: none; font-size: 19px; }
 .write input::placeholder { color: var(--subtle); }
+.flow-btn { flex: none; height: 60px; padding: 0 18px; display: grid; place-items: center; border-radius: 999px; background: var(--surface); border: 1px solid var(--border); cursor: pointer; }
+.flow-btn img { display: block; }
+.write.flowing label { border-color: var(--accent); }
+.flow-btn[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
 .round { flex: none; width: 60px; height: 60px; border-radius: 999px; border: 0; background: var(--inverse); display: grid; place-items: center; cursor: pointer; }
 
 /* Urgent: call 108, then the family */

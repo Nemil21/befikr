@@ -257,7 +257,8 @@ const routes = {
   "POST /api/talk": async (body) => {
     const text = String(body.text || "").trim().slice(0, 2000);
     if (!text) return [400, { error: "Say something first." }];
-    return hear(text);
+    // Dictated on her phone with Wispr Flow, which typed it into her box.
+    return hear(text, body.heardBy === "wispr-flow" ? { heardBy: "wispr-flow" } : {});
   },
   // Her voice, heard by Sarvam in whichever language she speaks, then the same path as typed text.
   "POST /api/parent/audio": async ({ audio, mime }) => {

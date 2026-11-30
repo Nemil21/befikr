@@ -4,3 +4,6 @@ data
 claude-plugin
 test
 *.md
+.env
+.env.*
+.neon
