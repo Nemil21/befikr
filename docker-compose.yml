@@ -6,20 +6,38 @@ services:
     init: true
     ports:
       - "3000:3000"
-    # Everything in .env reaches the app (the AI provider settings in
-    # .env.example among them); without a .env it runs fully offline.
-    env_file:
-      - path: .env
-        required: false
-    # Lets the app reach a model running on this machine (Ollama: LLM_BASE_URL=http://host.docker.internal:11434/v1).
-    extra_hosts:
-      - host.docker.internal:host-gateway
+    # Every setting below is optional: with none of them, Befikr runs fully
+    # offline. Values come from your shell or a .env file (see .env.example).
     environment:
       # Claude understands free-form speech and writes the reports. Without a
       # key Befikr runs fully offline on its rule engine.
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - BEFIKR_MODEL=${BEFIKR_MODEL:-claude-opus-5-5}
       - BEFIKR_FAST_MODEL=${BEFIKR_FAST_MODEL:-claude-haiku-5-5}
+      # Or any other provider (see "Any AI provider" in the README). For a model
+      # on this machine, such as Ollama: LLM_BASE_URL=http://host.docker.internal:11434/v1.
+      - LLM_PROVIDER=${LLM_PROVIDER:-}
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_MODEL=${LLM_MODEL:-}
+      - LLM_BASE_URL=${LLM_BASE_URL:-}
+      - LLM_JSON_MODE=${LLM_JSON_MODE:-}
+      - LLM_UNDERSTAND_PROVIDER=${LLM_UNDERSTAND_PROVIDER:-}
+      - LLM_UNDERSTAND_MODEL=${LLM_UNDERSTAND_MODEL:-}
+      - LLM_REPORT_PROVIDER=${LLM_REPORT_PROVIDER:-}
+      - LLM_REPORT_MODEL=${LLM_REPORT_MODEL:-}
+      - LLM_ANSWER_PROVIDER=${LLM_ANSWER_PROVIDER:-}
+      - LLM_ANSWER_MODEL=${LLM_ANSWER_MODEL:-}
+      - LLM_TRANSLATE_PROVIDER=${LLM_TRANSLATE_PROVIDER:-}
+      - LLM_TRANSLATE_MODEL=${LLM_TRANSLATE_MODEL:-}
+      - LLM_EMBED_PROVIDER=${LLM_EMBED_PROVIDER:-}
+      - LLM_EMBED_MODEL=${LLM_EMBED_MODEL:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - NVIDIA_API_KEY=${NVIDIA_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - TOGETHER_API_KEY=${TOGETHER_API_KEY:-}
+      - FIREWORKS_API_KEY=${FIREWORKS_API_KEY:-}
       # Sarvam AI hears her and speaks back in Indian languages, in any browser.
       # Without a key the browser's own speech is used.
       - SARVAM_API_KEY=${SARVAM_API_KEY:-}
