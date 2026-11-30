@@ -6,6 +6,9 @@ import { talk } from "./care.js";
 import { sweep } from "./rules.js";
 import { generateReport } from "./report.js";
 
+// Bump when the stored shape changes; an older data file is replaced by a fresh demo.
+export const VERSION = 2;
+
 export function profile(now) {
   return {
     id: "hansaben",
@@ -19,7 +22,11 @@ export function profile(now) {
     usualBp: "140/88",
     helperName: "Jayaben next door",
     doctor: { name: "Dr. Mehul Shah", clinic: "Maninagar" },
-    family: [{ name: "Rohan", nameLocal: { gu: "રોહન", hi: "रोहन" }, relation: "son", city: "Jersey City, NJ" }],
+    family: [{
+      name: "Rohan", nameLocal: { gu: "રોહન", hi: "रोहन" }, relation: "son", city: "Jersey City, NJ",
+      // example.com never delivers anywhere; Docker Compose's Mailpit inbox catches it.
+      contacts: { email: "rohan@example.com" },
+    }],
     people: [
       { name: "Jayaben", relation: "neighbour and friend", aliases: ["jayaben", "jaya ben", "જયાબેન", "જયા બેન", "जयाबेन"] },
       { name: "Kokilaben", relation: "sister in Vadodara", aliases: ["kokilaben", "kokila", "કોકિલાબેન", "કોકિલા", "कोकिलाबेन"] },
@@ -30,10 +37,10 @@ export function profile(now) {
     medicines: [
       { id: "amlodipine", name: "Amlodipine 5 mg", purpose: "BP", times: ["morning"],
         stock: { count: 9, asOf: now - 4 * DAY },
-        aliases: ["amlodipine", "amlo", "bp ni goli", "bp ki goli", "bp ki dawai", "bp ની ગોળી", "bpની ગોળી", "બીપી ની ગોળી", "બીપીની ગોળી", "પ્રેશર ની ગોળી", "bp की गोली", "बीपी की गोली", "pressure ni goli"] },
+        aliases: ["amlodipine", "amlo", "bp ni goli", "bp ki goli", "bp ki dawai", "bp ni dava", "bp ni dawa", "bp ki dawa", "bp ki dava", "bp ની દવા", "bp ની ગોળી", "bpની ગોળી", "બીપી ની ગોળી", "બીપીની ગોળી", "પ્રેશર ની ગોળી", "bp की गोली", "बीपी की गोली", "pressure ni goli"] },
       { id: "metformin", name: "Metformin 500 mg", purpose: "sugar", times: ["morning", "night"],
         stock: { count: 40, asOf: now - 3 * DAY },
-        aliases: ["metformin", "glycomet", "sugar ni goli", "sugar ki goli", "સુગર ની ગોળી", "સુગરની ગોળી", "શુગર ની ગોળી", "ડાયાબિટીસ ની ગોળી", "शुगर की गोली", "सुगर की गोली"] },
+        aliases: ["metformin", "glycomet", "sugar ni goli", "sugar ki goli", "sugar ni dava", "sugar ki dawa", "sugar ki dawai", "સુગર ની દવા", "शुगर की दवा", "સુગર ની ગોળી", "સુગરની ગોળી", "શુગર ની ગોળી", "ડાયાબિટીસ ની ગોળી", "शुगर की गोली", "सुगर की गोली"] },
       { id: "atorvastatin", name: "Atorvastatin 10 mg", purpose: "cholesterol", times: ["night"],
         stock: { count: 20, asOf: now - 2 * DAY },
         aliases: ["atorvastatin", "atorva", "cholesterol", "કોલેસ્ટ્રોલ", "कोलेस्ट्रॉल"] },
@@ -68,13 +75,14 @@ function at(now, daysAgo, hhmm) {
 
 export async function seed(now = Date.now()) {
   const db = {
-    version: 1,
+    version: VERSION,
     meta: { createdAt: now, reportEveryDays: 3, followUps: {} },
     parent: profile(now),
     entries: [],
     alerts: [],
     reports: [],
     messages: [],
+    notifications: [],
   };
   let lateToday = 0;
   for (const [daysAgo, hhmm, text, english] of DIARY) {

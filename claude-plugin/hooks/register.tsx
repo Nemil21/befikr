@@ -16,7 +16,7 @@ function statusLine(s: BefikrStatus): string {
   const urgent = s.alerts.find(a => a.level === 'urgent')
   if (urgent) return `Befikr ⚠ ${s.parent}: ${urgent.title}`
   if (s.alerts.length) return `Befikr · ${s.parent}: ${s.alerts.length} to look at`
-  return `Befikr · ${s.parent} is fine${s.lastSpokeAgo ? `, spoke ${s.lastSpokeAgo}` : ''}`
+  return `Befikr · ${s.parent}: no alerts${s.lastSpokeAgo ? `, spoke ${s.lastSpokeAgo}` : ''}`
 }
 
 let base = 'http://localhost:3000'
@@ -33,7 +33,7 @@ async function call($: EngineInterface, path: string, body?: unknown): Promise<s
 
 async function poll($: EngineInterface) {
   try {
-    const s = JSON.parse(await call($, '/api/status')) as BefikrStatus
+    const s = JSON.parse(await call($, '/api/status?from=claude-code')) as BefikrStatus
     await update($, status, () => s)
     await update($, offline, () => false)
     $.ui.status(statusLine(s))
@@ -151,6 +151,17 @@ export const register: Register = (on, options) => {
     if (e.props.hasSurvey || s === null || (await read($, isHidden))) return next(e)
     const { Box, Button, Text } = $.ui.resolve(e)
     const width = e.props.bodyColumns
+
+    // Never show an old "no alerts" when the server can't be reached.
+    if (await read($, offline)) {
+      return (
+        <Box gap={1} width={width}>
+          <Text color="warning">●</Text>
+          <Text wrap="truncate">Befikr can't reach {base}, so {s.parent}'s status may be out of date.</Text>
+          <Button key="hide" label="Hide" onPress={() => hide($)} />
+        </Box>
+      )
+    }
     const urgent = s.alerts.find(a => a.level === 'urgent')
 
     if (urgent) {
@@ -179,7 +190,7 @@ export const register: Register = (on, options) => {
     return (
       <Box gap={1} width={width}>
         <Text color="success">●</Text>
-        <Text dimColor wrap="truncate">{s.parent} is doing fine · spoke {s.lastSpokeAgo ?? 'recently'} · next report in {s.nextReportIn}</Text>
+        <Text dimColor wrap="truncate">{s.parent}: no alerts · spoke {s.lastSpokeAgo ?? 'recently'} · next report in {s.nextReportIn}</Text>
         <Button key="hide" label="Hide" onPress={() => hide($)} />
       </Box>
     )

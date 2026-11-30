@@ -3,45 +3,96 @@
 // out of the box. When ANTHROPIC_API_KEY is set, ai.js does this job instead and
 // this engine stays as the fallback.
 import {
-  TAKEN, MISSED, GENERIC_MED, SLOT_WORDS, BP_WORDS, SUGAR_WORDS, FASTING_WORDS, NEGATION, BETTER,
-  SYMPTOMS, MOODS, ACTIVITIES, SWEETS, SWEET_EN, SKIPPED_MEAL, POOR_SLEEP, GOOD_SLEEP, NEEDS, SCAM, CLAUSE_SPLIT, has,
+  TAKEN, MISSED, FORGOT, PENDING, GENERIC_MED, SLOT_WORDS, BP_WORDS, SUGAR_WORDS, FASTING_WORDS, NOT_A_READING,
+  NEGATION, NEGATION_BEFORE, BETTER, NOT_BETTER, SYMPTOMS, MOODS, ACTIVITIES, SWEETS, SWEET_EN,
+  SKIPPED_MEAL, POOR_SLEEP, GOOD_SLEEP, NEEDS, SCAM, FILLER, CLAUSE_SPLIT, has, near,
 } from "./lexicon.js";
 import { normalize, detectLang, slotForTime } from "./util.js";
-
-const BP_PAIR = /(\d{2,3})\s*(?:\/|upar|uper|over|by|par|bata|on|ઉપર|પર|બટા|ऊपर|पर|बटा)\s*(\d{2,3})/;
 
 function slotIn(clause) {
   for (const [slot, words] of Object.entries(SLOT_WORDS)) if (has(clause, words)) return slot;
   return null;
 }
 
-function parseVitals(norm) {
-  const events = [];
-  const pair = norm.match(BP_PAIR);
-  const mentionsBp = has(norm, BP_WORDS);
-  if (pair) {
-    const sys = Number(pair[1]);
-    const dia = Number(pair[2]);
-    if (sys >= 70 && sys <= 260 && dia >= 40 && dia <= 160 && sys > dia) {
-      events.push({ type: "vital", kind: "bp", systolic: sys, diastolic: dia });
-    }
-  } else if (mentionsBp) {
-    const after = norm.slice(norm.indexOf(mentionsBp));
-    const nums = (after.match(/\d{2,3}/g) || []).map(Number);
-    if (nums.length >= 2 && nums[0] > nums[1] && nums[0] >= 70 && nums[0] <= 260) {
-      events.push({ type: "vital", kind: "bp", systolic: nums[0], diastolic: nums[1] });
+const BP_PAIR = /(\d{2,3})\s*(?:\/|upar|uper|over|by|par|bata|on|ઉપર|પર|બટા|ऊपर|पर|बटा)\s*(\d{2,3})(?!\d)/g;
+const bpOk = (s, d) => s >= 70 && s <= 260 && d >= 40 && d <= 160 && s > d;
+const blank = (m) => " ".repeat(m.length);
+
+// Numbers that could be readings, with where they sit. Times ("9:30"), dates
+// ("30/11/2026") and numbers that are a dose, a count, a price or a time
+// ("500 vali goli", "30 બચી છે", "10 વાગ્યે") are left out.
+function readings(text) {
+  const out = [];
+  for (const m of text.matchAll(/\d{2,3}(?!\d)/g)) {
+    const words = text.slice(m.index + m[0].length).trim().split(/\s+/).map((w) => w.replace(/[^\p{L}\p{M}']+$/u, ""));
+    const unit = has(words[0] || "", FILLER) ? words[1] : words[0];
+    if (has(unit || "", NOT_A_READING) || /^\s*(mg|ml)/.test(text.slice(m.index + m[0].length))) continue;
+    if (/₹\s*$/.test(text.slice(0, m.index))) continue;
+    out.push({ value: Number(m[0]), start: m.index, end: m.index + m[0].length });
+  }
+  return out;
+}
+
+// The readings within a few words after any of `words`.
+function after(text, words, nums, span = 4) {
+  for (const w of words) {
+    const re = new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, "\\s+"), "g");
+    for (const m of text.matchAll(re)) {
+      const from = m.index + m[0].length;
+      const window = text.slice(from).split(/\s+/).slice(0, span + 1).join(" ");
+      const to = from + window.length + 1;
+      const hits = nums.filter((n) => n.start >= from && n.start < to);
+      if (hits.length) return hits;
     }
   }
-  const sugarWord = has(norm, SUGAR_WORDS);
-  if (sugarWord) {
-    const after = norm.slice(norm.indexOf(sugarWord));
-    const n = (after.match(/\d{2,3}/) || [])[0];
-    const value = Number(n);
-    if (n && value >= 30 && value <= 600) {
-      events.push({ type: "vital", kind: "sugar", value, fasting: Boolean(has(norm, FASTING_WORDS)) });
+  return [];
+}
+
+function parseVitals(norm) {
+  const events = [];
+  const text = norm.replace(/\d{1,2}\/\d{1,2}\/\d{2,4}/g, blank).replace(/\d{1,2}[:.]\d{2}(?!\d)/g, blank);
+  const nums = readings(text);
+  const used = new Set();
+
+  // "138/84", "138 ઉપર 84": the first pair in range wins, so a date like 30/11 doesn't hide it.
+  for (const m of text.matchAll(BP_PAIR)) {
+    const sys = Number(m[1]);
+    const dia = Number(m[2]);
+    const a = nums.find((n) => n.start === m.index);
+    const b = nums.find((n) => n.end === m.index + m[0].length);
+    if (a && b && bpOk(sys, dia)) {
+      events.push({ type: "vital", kind: "bp", systolic: sys, diastolic: dia });
+      used.add(a.start).add(b.start);
+      break;
+    }
+  }
+  // "BP 140 90": two numbers right after the word.
+  if (!events.length && has(text, BP_WORDS)) {
+    const hits = after(text, BP_WORDS, nums, 3);
+    const [a, b] = hits;
+    if (a && b && /^[\s-]*$/.test(text.slice(a.end, b.start)) && bpOk(a.value, b.value)) {
+      events.push({ type: "vital", kind: "bp", systolic: a.value, diastolic: b.value });
+      used.add(a.start).add(b.start);
+    }
+  }
+  // "સુગર 212", "khali pet 110": the first number soon after the word.
+  if (has(text, SUGAR_WORDS) || has(text, FASTING_WORDS)) {
+    const hit = after(text, [...SUGAR_WORDS, ...FASTING_WORDS], nums.filter((n) => !used.has(n.start)), 4)[0];
+    if (hit && hit.value >= 30 && hit.value <= 600) {
+      events.push({ type: "vital", kind: "sugar", value: hit.value, fasting: Boolean(has(text, FASTING_WORDS)) });
     }
   }
   return events;
+}
+
+// "Dava lidhi" at 3 pm means the morning tablets when nothing is due in the
+// afternoon: the latest slot so far today that has a tablet in it.
+const SLOTS = ["morning", "afternoon", "night"];
+function dueSlot(profile, ts, named) {
+  const meds = named.length ? named : profile.medicines;
+  const now = SLOTS.indexOf(slotForTime(ts));
+  for (let i = now; i >= 0; i--) if (meds.some((m) => m.times.includes(SLOTS[i]))) return SLOTS[i];
+  return SLOTS.find((s) => meds.some((m) => m.times.includes(s))) || SLOTS[now];
 }
 
 function parseMedicines(clauses, profile, ts) {
@@ -50,18 +101,22 @@ function parseMedicines(clauses, profile, ts) {
   // "sugar ni goli ane cholesterol ni goli lidhi": the first clause names a
   // medicine without a verb, so it waits for the next clause's verb.
   let waiting = [];
+  let aboutMedicine = false; // "સવારની ગોળી લીધી પણ રાતની ભૂલી ગઈ": the second half means the night tablets
   for (const clause of clauses) {
     const specific = profile.medicines.filter((m) => has(clause, m.aliases));
     const generic = has(clause, GENERIC_MED);
-    if (has(clause, NEEDS)) { waiting = []; continue; } // "goli khalas thai gai" is a refill need, not a dose
-    const status = has(clause, MISSED) ? "missed" : has(clause, TAKEN) ? "taken" : null;
+    if (specific.length || generic) aboutMedicine = true;
+    // "goli khalas thai gai" is a refill need, "abhi leni hai" a dose still to come: neither is a dose.
+    const forgot = has(clause, FORGOT);
+    if (has(clause, NEEDS) || (has(clause, PENDING) && !forgot)) { waiting = []; continue; }
+    const status = forgot || has(clause, MISSED) ? "missed" : has(clause, TAKEN) ? "taken" : null;
     if (!status) {
       if (specific.length || generic) waiting.push({ clause, specific });
       continue;
     }
-    if (!specific.length && !generic && !waiting.length) continue;
-    const slot = slotIn(clause) || waiting.map((w) => slotIn(w.clause)).find(Boolean) || slotForTime(ts);
+    if (!specific.length && !generic && !waiting.length && !(aboutMedicine && slotIn(clause))) continue;
     const named = [...waiting.flatMap((w) => w.specific), ...specific];
+    const slot = slotIn(clause) || waiting.map((w) => slotIn(w.clause)).find(Boolean) || dueSlot(profile, ts, named);
     waiting = [];
     const meds = named.length ? named : profile.medicines.filter((m) => m.times.includes(slot));
     for (const m of meds) {
@@ -78,12 +133,14 @@ function parseSymptoms(clauses) {
   const found = new Map();
   for (const clause of clauses) {
     for (const s of SYMPTOMS) {
-      if (!has(clause, s.words)) continue;
+      const word = has(clause, s.words);
+      if (!word) continue;
       let status = "present";
-      if (!s.red) {
-        if (has(clause, BETTER)) status = "better";
-        else if (has(clause, NEGATION)) continue; // "ghutan ma have nathi dukhtu"
-      }
+      if (has(clause, NOT_BETTER)) status = "present"; // "दर्द ठीक नहीं हुआ" is still there
+      // Only a plain "no X" / "X નથી" right next to the symptom rules it out;
+      // a red flag gets the narrowest window, so a false alarm beats a miss.
+      else if (near(clause, word, NEGATION, { after: s.red ? 2 : 3 }) || near(clause, word, NEGATION_BEFORE, { after: 0, before: 3 })) continue;
+      else if (!s.red && near(clause, word, BETTER, { after: 4 })) status = "better";
       found.set(s.en, { type: "symptom", name: s.en, red: s.red, status });
     }
   }
@@ -95,9 +152,12 @@ function parseMood(clauses) {
   let best = null;
   for (const clause of clauses) {
     for (const m of MOODS) {
-      if (!has(clause, m.words)) continue;
+      const word = has(clause, m.words);
+      if (!word) continue;
       let mood = m.mood;
-      if (mood === "happy" && has(clause, NEGATION)) mood = "low";
+      const negated = near(clause, word, NEGATION, { after: 2 }) || near(clause, word, NEGATION_BEFORE, { after: 0, before: 2 });
+      if (mood === "happy" && negated) mood = "low";
+      else if (mood !== "low" && negated) continue; // "chinta nathi", "ekli nathi"
       if (!best || order.indexOf(mood) < order.indexOf(best)) best = mood;
     }
   }
@@ -110,7 +170,8 @@ function parsePeople(norm, profile) {
 
 export function understand(text, profile, ts = Date.now()) {
   const lang = detectLang(text);
-  const norm = normalize(text);
+  // "fell asleep" and "fell ill" are not falls.
+  const norm = normalize(text).replace(/\bfell\s+(asleep|ill|sick)\b/g, "got $1");
   const clauses = norm.split(CLAUSE_SPLIT).map((c) => c.trim()).filter(Boolean);
   const people = parsePeople(norm, profile);
 
@@ -121,7 +182,10 @@ export function understand(text, profile, ts = Date.now()) {
     ...parseMood(clauses),
   ];
 
-  const activities = ACTIVITIES.filter((a) => has(norm, a.words));
+  const activities = ACTIVITIES.filter((a) => {
+    const word = has(norm, a.words);
+    return word && !near(norm, word, NEGATION, { after: 2 }) && !near(norm, word, NEGATION_BEFORE, { after: 0, before: 2 });
+  });
   for (const a of activities) events.push({ type: "activity", what: a.en, with: people });
 
   const sweet = has(norm, SWEETS);

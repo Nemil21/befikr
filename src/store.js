@@ -24,7 +24,7 @@ export function replace(next) {
 
 export function save() {
   clearTimeout(timer);
-  timer = setTimeout(saveNow, 200);
+  timer = setTimeout(() => { timer = null; saveNow(); }, 200);
 }
 
 function saveNow() {
@@ -32,6 +32,14 @@ function saveNow() {
   const tmp = `${FILE}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(db, null, 1));
   fs.renameSync(tmp, FILE);
+}
+
+// Write any pending save now (on shutdown).
+export function flush() {
+  if (!timer || !db) return;
+  clearTimeout(timer);
+  timer = null;
+  saveNow();
 }
 
 export const get = () => db;

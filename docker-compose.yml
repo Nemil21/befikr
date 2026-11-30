@@ -1,14 +1,45 @@
+# `docker compose up` needs no keys. Every variable below is optional and can
+# be set in a .env file next to this one (see .env.example).
 services:
   befikr:
     build: .
+    init: true
     ports:
       - "3000:3000"
     environment:
-      # Optional. Without a key Befikr runs fully offline on its rule engine.
+      # Claude understands free-form speech and writes the reports. Without a
+      # key Befikr runs fully offline on its rule engine.
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - BEFIKR_MODEL=${BEFIKR_MODEL:-claude-opus-5-5}
+      - BEFIKR_FAST_MODEL=${BEFIKR_FAST_MODEL:-claude-haiku-5-5}
+      # Email goes to the bundled Mailpit inbox (http://localhost:8025) unless
+      # you point SMTP_URL at a real mail server.
+      - SMTP_URL=${SMTP_URL:-smtp://mailpit:1025}
+      - MAIL_FROM=${MAIL_FROM:-Befikr <befikr@befikr.local>}
+      - FAMILY_EMAIL=${FAMILY_EMAIL:-}
+      # WhatsApp and SMS through Twilio, Telegram through a bot.
+      - TWILIO_ACCOUNT_SID=${TWILIO_ACCOUNT_SID:-}
+      - TWILIO_AUTH_TOKEN=${TWILIO_AUTH_TOKEN:-}
+      - TWILIO_WHATSAPP_FROM=${TWILIO_WHATSAPP_FROM:-}
+      - TWILIO_SMS_FROM=${TWILIO_SMS_FROM:-}
+      - FAMILY_WHATSAPP=${FAMILY_WHATSAPP:-}
+      - FAMILY_SMS=${FAMILY_SMS:-}
+      - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
+      - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+      # Links in emails and messages point here.
+      - BEFIKR_PUBLIC_URL=${BEFIKR_PUBLIC_URL:-http://localhost:3000}
     volumes:
       - befikr-data:/data
+    depends_on:
+      - mailpit
     restart: unless-stopped
+
+  # A local inbox that catches every email Befikr sends: http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.29
+    ports:
+      - "8025:8025"
+    restart: unless-stopped
+
 volumes:
   befikr-data:

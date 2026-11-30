@@ -8,7 +8,10 @@ import { z } from "zod";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { fmtTime, fmtDay, slotForTime } from "./util.js";
 
+// Each sentence she says needs an answer in a second or two, so understanding
+// and translation use the fast model; reports and questions use the stronger one.
 const MODEL = process.env.BEFIKR_MODEL || "claude-opus-5-5";
+const FAST_MODEL = process.env.BEFIKR_FAST_MODEL || "claude-haiku-5-5";
 const enabled = Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
 const client = enabled ? new Anthropic({ timeout: 30_000, maxRetries: 1 }) : null;
 
@@ -85,7 +88,7 @@ Then write her reply, which will be spoken aloud:
 - in the language and script she used (Gujarati script for Gujarati, Devanagari for Hindi), simple and warm, as a caring younger relative would speak;
 - at most three short sentences, plus at most one gentle question if something important is missing today (e.g. her BP tablet);
 - never give dosing advice beyond "don't take a double dose without asking the doctor"; never ask for an OTP, PIN or bank detail;
-- if she mentions chest pain, breathlessness, a fall, fainting, numbness, a very high or low reading, or a suspicious call asking for OTP/KYC, tell her to sit and rest (or not to share any OTP), say ${son} has been told, and to call 108 if it gets worse;
+- if she mentions chest pain, breathlessness, a fall, fainting, numbness, a very high or low reading, or a suspicious call asking for OTP/KYC, tell her to sit and rest (or not to share any OTP), say you're letting ${son} know, and to call 108 if it gets worse;
 - you may refer back to something from the recent history naturally.
 ${messages.length ? `\nAlso pass on these messages from her family at the end of the reply, in her language:\n${messages.map((m) => `- from ${m.from}: "${m.text}"`).join("\n")}` : ""}
 
@@ -94,7 +97,7 @@ ${recent || "(none)"}`;
 
   try {
     const response = await client.messages.parse({
-      model: MODEL,
+      model: FAST_MODEL,
       max_tokens: 4000,
       output_config: { effort: "low", format: zodOutputFormat(Understanding) },
       system,
@@ -160,7 +163,7 @@ export async function translateForParent(text, lang) {
   if (!client || lang === "en") return null;
   try {
     const response = await client.messages.create({
-      model: MODEL,
+      model: FAST_MODEL,
       max_tokens: 1000,
       output_config: { effort: "low" },
       system: `Translate the family member's message into simple, warm spoken ${lang === "gu" ? "Gujarati (Gujarati script)" : "Hindi (Devanagari)"} for an elderly mother. Output only the translation.`,

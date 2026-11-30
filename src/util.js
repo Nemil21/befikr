@@ -82,8 +82,8 @@ export function detectLang(text) {
   if (/[઀-૿]/.test(text)) return "gu";
   if (/[ऀ-ॿ]/.test(text)) return "hi";
   const t = ` ${normalize(text)} `;
-  const gu = [" chhe", " che ", " ni ", " nu ", " lidhi", " aaje", " nathi", " hatu", " hata", " gai ", " gayo", " karyu", " mane ", " thi ", " aavya", " majama", " divas"];
-  const hi = [" hai", " ki ", " ka ", " nahi", " mein ", " liya", " li ", " hui", " gayi", " mujhe "];
+  const gu = [" chhe", " che ", " ni ", " nu ", " lidhi", " aaje", " nathi", " hatu", " hata", " gai ", " gayo", " karyu", " mane ", " thi ", " aavya", " aavi", " majama", " divas", " ma ", " goli "];
+  const hi = [" hai", " ki ", " ka ", " nahi", " mein ", " me ", " liya", " li ", " hui", " gayi", " mujhe ", " aayi", " raha", " rahi "];
   const score = (list) => list.reduce((n, w) => n + (t.includes(w) ? 1 : 0), 0);
   const g = score(gu);
   const h = score(hi);
@@ -91,7 +91,18 @@ export function detectLang(text) {
   return g >= h ? "gu" : "hi";
 }
 
-// Midnight in the parent's timezone. The demo runs in IST.
-export const startOfLocalDay = (ts) => Date.parse(`${localDate(ts)}T00:00:00+05:30`);
+// The parent's timezone offset from UTC at a moment, in milliseconds.
+function offsetMs(ts) {
+  const name = new Intl.DateTimeFormat("en-US", { timeZone: TZ, timeZoneName: "longOffset" })
+    .formatToParts(new Date(ts)).find((p) => p.type === "timeZoneName")?.value || "GMT";
+  const m = name.match(/GMT([+-])(\d{2}):?(\d{2})?/);
+  return m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3] || 0)) * 60000 : 0;
+}
+
+// Midnight in the parent's timezone.
+export const startOfLocalDay = (ts) => Date.parse(`${localDate(ts)}T00:00:00Z`) - offsetMs(ts);
+
+// Day of the week in the parent's timezone, 0 for Sunday.
+export const localWeekday = (ts) => new Date(Date.parse(`${localDate(ts)}T12:00:00Z`)).getUTCDay();
 
 export const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));

@@ -55,6 +55,15 @@
 
     <div class="stack">
       <section class="card">
+        <h2 class="section-title">How Befikr reaches you</h2>
+        <p class="small muted" style="margin-top:0">Urgent alerts arrive the moment she says something worrying. Reports come every three days.</p>
+        <form id="reach" class="reach" novalidate></form>
+        <div class="small" id="reachMsg" aria-live="polite"></div>
+        <h3 class="sub">Recently sent</h3>
+        <div id="sent" class="sent"></div>
+      </section>
+
+      <section class="card">
         <h2 class="section-title">Today's medicines</h2>
         <table class="meds" id="meds"></table>
       </section>
@@ -96,7 +105,7 @@ const $ = (id) => document.getElementById(id);
 $("brand").insertAdjacentHTML("afterbegin", LOGO);
 
 const STATUS = {
-  green: { label: "All good", headline: (s) => `${s.parent.callName} is doing fine` },
+  green: { label: "No alerts", headline: () => "Nothing needs you right now" },
   amber: { label: "Needs attention", headline: (s) => `${s.alerts.length} thing${s.alerts.length > 1 ? "s" : ""} need${s.alerts.length > 1 ? "" : "s"} your attention` },
   red: { label: "Urgent", headline: (s) => s.alerts.find((a) => a.level === "urgent")?.title || "Urgent" },
 };
@@ -118,6 +127,90 @@ function chart(svg, pts, keys, { min, max, band, color }) {
   svg.innerHTML = out;
 }
 
+const CH = ["email", "whatsapp", "sms", "telegram"];
+const KIND_LABEL = { urgent: "Urgent", attention: "Needs attention", report: "Reports" };
+const PLACEHOLDER = { email: "you@example.com", whatsapp: "+12015550123", sms: "+12015550123", telegram: "Chat ID, e.g. 123456789" };
+const MARK = { sent: "✓", failed: "failed", "not set up": "not set up", sending: "sending…" };
+
+function sentLine(s, alertId) {
+  const sends = s.notifications.filter((n) => n.alertId === alertId).flatMap((n) => n.sends);
+  if (!sends.length) return "";
+  return `<div class="small faint" style="margin-top:6px">${sends.map((x) => `${esc(s.channels[x.channel].label)} ${esc(MARK[x.status] || x.status)}`).join(" · ")}</div>`;
+}
+
+let reachDrawn = false;
+function renderReach(s) {
+  const { contacts, notify } = s.reach;
+  if (!reachDrawn || !$("reach").contains(document.activeElement)) {
+    $("reach").innerHTML = CH.map((ch) => {
+      const c = s.channels[ch];
+      return `<div class="reach-row">
+        <div class="row spread"><label for="to-${ch}"><strong>${esc(c.label)}</strong></label>
+          <span class="pill ${c.ready ? "green" : ""}"><span class="dot"></span>${c.ready ? "Ready" : "Not set up"}</span></div>
+        <div class="row"><input id="to-${ch}" name="${ch}" value="${esc(contacts[ch])}" placeholder="${PLACEHOLDER[ch]}" autocomplete="off"
+            ${ch === "email" ? 'type="email" inputmode="email"' : 'type="text" inputmode="tel"'}>
+          <button type="button" class="btn ghost small" data-test="${ch}">Test</button></div>
+        <div class="kinds">${Object.entries(KIND_LABEL).map(([k, l]) =>
+          `<label><input type="checkbox" name="${ch}:${k}" ${notify[ch]?.includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div>
+        ${c.ready ? "" : `<div class="small faint">${esc(c.setup)}</div>`}
+      </div>`;
+    }).join("") + `<div class="reach-row">
+        <div class="row spread"><strong>Claude Code</strong>
+          <span class="pill ${s.claudeCodeSeenAt ? "green" : ""}"><span class="dot"></span>${s.claudeCodeSeenAt ? "Connected" : "Not connected"}</span></div>
+        <div class="small muted">${s.claudeCodeSeenAt ? `Last checked ${esc(ago(s.claudeCodeSeenAt, s.now))}. Shows her status above your prompt and raises urgent alerts while you work.`
+          : "For when you live in a terminal. Install in Claude Code:"}</div>
+        ${s.claudeCodeSeenAt ? "" : `<pre class="code">/plugin install befikr --marketplace Nemil21/befikr</pre>`}
+      </div>
+      <button class="btn" type="submit">Save</button>`;
+    reachDrawn = true;
+  }
+  $("sent").innerHTML = s.notifications.length ? s.notifications.slice(0, 6).map((n) => `<div class="sent-item">
+      <div class="small faint">${when(n.ts)} · ${esc(n.kind === "test" ? "Test" : KIND_LABEL[n.kind] || n.kind)}</div>
+      <div>${esc(n.subject)}</div>
+      <div class="small">${n.sends.length ? n.sends.map((x) => `<span class="chip ${x.status === "sent" ? "" : x.status === "failed" ? "red" : "amber"}">${esc(s.channels[x.channel].label)} ${esc(MARK[x.status] || x.status)}</span>`).join("") : '<span class="small faint">No address set for this kind</span>'}
+        <a class="small" href="/api/notifications/preview?id=${n.id}" target="_blank" rel="noopener">View email</a></div>
+    </div>`).join("") : `<p class="small muted" style="margin:0">Nothing sent yet. The next alert or report will show here.</p>`;
+}
+
+function ago(ts, now) {
+  const m = Math.round((now - ts) / 60000);
+  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
+}
+
+function readReach() {
+  const f = new FormData($("reach"));
+  const contacts = {}, notify = {};
+  for (const ch of CH) {
+    contacts[ch] = String(f.get(ch) || "").trim();
+    notify[ch] = Object.keys(KIND_LABEL).filter((k) => f.get(`${ch}:${k}`));
+  }
+  return { contacts, notify };
+}
+
+$("reach").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await api("/api/reach", readReach());
+    $("reachMsg").textContent = "Saved.";
+    document.activeElement?.blur();
+    reachDrawn = false;
+    refresh();
+  } catch (err) { $("reachMsg").textContent = err.message; }
+});
+$("reach").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-test]");
+  if (!b) return;
+  b.disabled = true;
+  try {
+    await api("/api/reach", readReach());
+    const { sends } = await api("/api/reach/test", { channel: b.dataset.test });
+    $("reachMsg").textContent = sends.map((x) => `Test to ${x.to}: ${x.status}${x.error ? ` (${x.error})` : ""}`).join(". ");
+    reachDrawn = false;
+    refresh();
+  } catch (err) { $("reachMsg").textContent = err.message; }
+  b.disabled = false;
+});
+
 function render(s) {
   const st = STATUS[s.status];
   const card = $("statusCard");
@@ -136,7 +229,7 @@ function render(s) {
   $("alerts").innerHTML = s.alerts.length ? s.alerts.map((a) => `
     <div class="alert">
       <span class="lvl ${a.level}"></span>
-      <div><h3>${esc(a.title)}</h3><div class="small muted">${esc(a.detail)}</div><div class="action"><strong>What to do:</strong> ${esc(a.action)}</div></div>
+      <div><h3>${esc(a.title)}</h3><div class="small muted">${esc(a.detail)}</div><div class="action"><strong>What to do:</strong> ${esc(a.action)}</div>${sentLine(s, a.id)}</div>
       <button class="btn ghost small" data-ack="${a.id}">${a.level === "urgent" ? "I've called her" : "Done"}</button>
     </div>`).join("") : `<p class="muted" style="margin:0">Nothing right now. Befikr will tell you the moment something needs you.</p>`;
 
@@ -169,6 +262,8 @@ function render(s) {
   $("sugarWhen").textContent = sg ? when(sg.ts) : "";
   chart($("bpChart"), s.bp, ["systolic", "diastolic"], { min: 60, max: 200, band: 160, color: ["var(--brand)", "var(--saffron)"] });
   chart($("sugarChart"), s.sugar, ["value"], { min: 60, max: 320, band: 250, color: ["var(--brand)"] });
+
+  renderReach(s);
 
   $("stock").innerHTML = s.stock.map((m) => `<div class="row spread" style="padding:6px 0"><span>${esc(m.name)}</span>
     <span class="${m.daysLeft !== null && m.daysLeft <= 5 ? "pill amber" : "muted"}">${m.daysLeft === null ? "–" : `${m.daysLeft} days`}</span></div>`).join("");

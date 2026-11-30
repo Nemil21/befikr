@@ -121,8 +121,9 @@ export function templateNarrative(db, data) {
 export async function generateReport(db, now = Date.now(), { days = db.meta.reportEveryDays || 3, useAi = true } = {}) {
   const from = startOfLocalDay(now - (days - 1) * DAY);
   const data = buildData(db, from, now);
-  const narrative = (useAi && (await writeReport(db, data))) || templateNarrative(db, data);
-  const report = { id: id("rp"), ts: now, from, to: now, status: statusOf(db, now), data, narrative, by: narrative && useAi && process.env.ANTHROPIC_API_KEY ? "claude" : "rules" };
+  const written = useAi ? await writeReport(db, data) : null;
+  const narrative = written || templateNarrative(db, data);
+  const report = { id: id("rp"), ts: now, from, to: now, status: statusOf(db, now), data, narrative, by: written ? "claude" : "rules" };
   db.reports.push(report);
   return report;
 }

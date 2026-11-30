@@ -1,6 +1,6 @@
 // Deterministic care rules. These decide what is urgent, never the language
 // model: thresholds are fixed, explainable, and testable.
-import { id, DAY, HOUR, localDate, fmtTime } from "./util.js";
+import { id, DAY, HOUR, localDate, localWeekday, fmtTime } from "./util.js";
 
 export const THRESHOLDS = {
   bpCrisis: { systolic: 180, diastolic: 120 },
@@ -18,12 +18,31 @@ const PAIN_ACTION = (p, doctor) =>
 
 // `family` + `windowDays` stop the same concern being raised again every day
 // while the family hasn't acted on the first one.
-function raise(db, now, { key, family, windowDays = 0, level, title, detail, action, entryId }) {
-  if (db.alerts.some((a) => a.key === key)) return null;
+function raise(db, now, { key, family, windowDays = 0, cooldownMin, level, title, detail, action, entryId }) {
+  if (cooldownMin !== undefined) {
+    // An emergency can happen twice in a day. Only skip it while the family
+    // still has the same alert open from the last few minutes.
+    if (db.alerts.some((a) => a.key === key && !a.acknowledged && now - a.ts < cooldownMin * 60000)) return null;
+  } else if (db.alerts.some((a) => a.key === key)) return null;
   if (family && db.alerts.some((a) => a.family === family && !a.acknowledged && now - a.ts < windowDays * DAY)) return null;
   const alert = { id: id("al"), ts: now, key, family: family || null, level, title, detail, action, entryId: entryId || null, acknowledged: false };
   db.alerts.push(alert);
   return alert;
+}
+
+const URGENT_COOLDOWN_MIN = 30;
+
+// What in this one sentence is an emergency, whatever has been raised before.
+// The spoken reply follows this, so a second chest pain gets the same answer.
+export function urgentKind(events) {
+  const bp = events.find((e) => e.type === "vital" && e.kind === "bp");
+  const sugar = events.find((e) => e.type === "vital" && e.kind === "sugar");
+  if (events.some((e) => e.type === "scam")) return "scam";
+  if (events.some((e) => e.type === "symptom" && e.red && e.status !== "better")) return "red";
+  if (sugar && sugar.value < THRESHOLDS.sugarLow) return "sugarLow";
+  if (sugar && sugar.value >= THRESHOLDS.sugarCrisis) return "sugarHigh";
+  if (bp && (bp.systolic >= THRESHOLDS.bpCrisis.systolic || bp.diastolic >= THRESHOLDS.bpCrisis.diastolic)) return "bp";
+  return null;
 }
 
 // Rules that fire on what was just said.
@@ -33,6 +52,13 @@ export function onEntry(db, entry, now = Date.now()) {
   const day = localDate(entry.ts);
   const raised = [];
   const push = (a) => { const r = raise(db, now, { ...a, entryId: entry.id }); if (r) raised.push(r); };
+  const urgent = { cooldownMin: URGENT_COOLDOWN_MIN };
+
+  // She's talking again, so a "hasn't spoken" alert has answered itself.
+  for (const a of db.alerts) {
+    if (!a.acknowledged && a.key?.startsWith("silent-")) { a.acknowledged = now; a.ackBy = "she spoke again"; }
+  }
+
   const reds = entry.events.filter((e) => e.type === "symptom" && e.red && e.status !== "better");
   const bp = entry.events.find((e) => e.type === "vital" && e.kind === "bp");
   const sugar = entry.events.find((e) => e.type === "vital" && e.kind === "sugar");
@@ -40,7 +66,8 @@ export function onEntry(db, entry, now = Date.now()) {
   if (reds.length) {
     const names = reds.map((r) => r.name).join(" and ");
     push({
-      key: `red-${reds.map((r) => r.name).join("+")}-${day}`,
+      key: `red-${reds.map((r) => r.name).join("+")}`,
+      ...urgent,
       level: "urgent",
       title: `${p.callName} mentioned ${names}${bp && bp.systolic >= THRESHOLDS.bpHigh.systolic ? ` with BP ${bp.systolic}/${bp.diastolic}` : ""}`,
       detail: `At ${fmtTime(entry.ts)} she said: "${entry.text}"`,
@@ -51,7 +78,7 @@ export function onEntry(db, entry, now = Date.now()) {
     const { systolic: s, diastolic: d } = bp;
     if (s >= THRESHOLDS.bpCrisis.systolic || d >= THRESHOLDS.bpCrisis.diastolic) {
       // Already part of the red-flag alert's title; one urgent alert is clearer than two.
-      if (!reds.length) push({ key: `bp-crisis-${day}`, level: "urgent", title: `BP very high: ${s}/${d}`,
+      if (!reds.length) push({ key: "bp-crisis", ...urgent, level: "urgent", title: `BP very high: ${s}/${d}`,
         detail: `Reading at ${fmtTime(entry.ts)}. Above ${THRESHOLDS.bpCrisis.systolic}/${THRESHOLDS.bpCrisis.diastolic} needs a doctor's advice today.`,
         action: `Call ${p.callName}, check she took her BP medicine, and call ${doctor}.` });
     } else if (s >= THRESHOLDS.bpHigh.systolic || d >= THRESHOLDS.bpHigh.diastolic) {
@@ -66,10 +93,10 @@ export function onEntry(db, entry, now = Date.now()) {
   if (sugar) {
     const v = sugar.value;
     if (v < THRESHOLDS.sugarLow) {
-      push({ key: `sugar-low-${day}`, level: "urgent", title: `Sugar low: ${v}`,
+      push({ key: "sugar-low", ...urgent, level: "urgent", title: `Sugar low: ${v}`,
         detail: "Low sugar can cause fainting.", action: `Call ${p.callName} now: she should eat or drink something sweet immediately.` });
     } else if (v >= THRESHOLDS.sugarCrisis) {
-      push({ key: `sugar-crisis-${day}`, level: "urgent", title: `Sugar very high: ${v}`,
+      push({ key: "sugar-crisis", ...urgent, level: "urgent", title: `Sugar very high: ${v}`,
         detail: `Reading at ${fmtTime(entry.ts)}.`, action: `Call ${p.callName} and ${doctor} today.` });
     } else if (v >= THRESHOLDS.sugarHigh) {
       push({ key: `sugar-high-${day}`, level: "attention", title: `Sugar high: ${v}`,
@@ -79,7 +106,7 @@ export function onEntry(db, entry, now = Date.now()) {
   }
   const scam = entry.events.find((e) => e.type === "scam");
   if (scam) {
-    push({ key: `scam-${day}`, level: "urgent", title: `${p.callName} may have had a scam call`,
+    push({ key: "scam", ...urgent, level: "urgent", title: `${p.callName} may have had a scam call`,
       detail: `She mentioned "${scam.keyword}": "${entry.text}"`,
       action: `Call her now. Make sure she hasn't shared an OTP or PIN. If money was lost, call 1930 within the hour.` });
   }
@@ -116,7 +143,7 @@ export function sweep(db, now = Date.now()) {
   const raised = [];
   const push = (a) => { const r = raise(db, now, a); if (r) raised.push(r); };
   const byDay = eventsByDay(db);
-  const week = localDate(now - (new Date(now).getDay()) * DAY);
+  const week = localDate(now - localWeekday(now) * DAY);
 
   const last = db.entries.at(-1);
   if (last && now - last.ts > THRESHOLDS.silentHours * HOUR) {
@@ -126,8 +153,13 @@ export function sweep(db, now = Date.now()) {
   }
 
   for (const med of p.medicines) {
-    const missedDays = daysBack(3, now).filter((d) => (byDay.get(d) || [])
-      .some((e) => e.type === "medicine" && e.medicineId === med.id && e.status === "missed"));
+    // A dose counts as missed only if the last thing she said about it that day
+    // was missed: "forgot this morning" then "took it at lunch" is a dose taken.
+    const missedDays = daysBack(3, now).filter((d) => {
+      const last = new Map();
+      for (const e of byDay.get(d) || []) if (e.type === "medicine" && e.medicineId === med.id) last.set(e.slot, e.status);
+      return [...last.values()].includes("missed");
+    });
     if (missedDays.length >= 2) {
       push({ key: `missed-${med.id}-${missedDays.at(-1)}`, family: `missed-${med.id}`, windowDays: 3, level: "attention",
         title: `Missed ${med.name} on ${missedDays.length} of the last 3 days`,
@@ -168,9 +200,10 @@ export function sweep(db, now = Date.now()) {
   return raised;
 }
 
+// Matches the server's open alerts: anything unacknowledged from the last week.
 export function statusOf(db, now = Date.now()) {
-  const open = db.alerts.filter((a) => !a.acknowledged && now - a.ts < 3 * DAY);
-  if (open.some((a) => a.level === "urgent")) return "red";
+  const open = db.alerts.filter((a) => !a.acknowledged && now - a.ts < 7 * DAY);
+  if (open.some((a) => a.level === "urgent" && now - a.ts < 3 * DAY)) return "red";
   if (open.some((a) => a.level === "attention")) return "amber";
   return "green";
 }

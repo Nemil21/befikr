@@ -18,26 +18,28 @@
   </div>
   <section class="hero">
     <h1>Your parents just talk. You stop worrying.</h1>
-    <p>Befikr is a care consultant for parents who live alone while their children live far away. Mummy talks to it in Gujarati, Hindi or both, whenever she wants. Everything she says becomes a care record. Every three days you get a report: how she is, what she's been up to, what needs your attention, and what to talk about on your next call.</p>
+    <p>Befikr is a care consultant for parents who live alone while their children live far away. Mummy presses one button and talks, in Gujarati, Hindi or both. You hear what matters, where you already are.</p>
+    <div class="row" style="flex-wrap:wrap; margin-top:22px">
+      <a class="btn" href="/parent">Open Mummy's screen</a>
+      <a class="btn ghost" href="/family">Open Rohan's dashboard</a>
+    </div>
   </section>
-  <div class="doors">
-    <a class="card door" href="/parent">
-      <div class="icon saffron"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></div>
-      <h2>Mummy's phone</h2>
-      <p class="muted">One big button. She speaks, Befikr answers in Gujarati. No typing, no menus, no forms.</p>
-    </a>
-    <a class="card door" href="/family">
-      <div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></div>
-      <h2>Rohan's dashboard</h2>
-      <p class="muted">Live status, alerts that need you, her medicines and readings, and the consultant report every three days.</p>
-    </a>
-    <a class="card door" href="https://github.com/Nemil21/befikr#claude-code-plugin">
-      <div class="icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 17l6-5-6-5M12 19h8"/></svg></div>
-      <h2>In your terminal</h2>
-      <p class="muted">The Befikr plugin for Claude Code puts Mummy's status above your prompt and raises urgent alerts while you work.</p>
+
+  <ol class="steps">
+    <li>
+      <h2>She presses one button and talks</h2>
+      <p class="muted">No typing, menus or forms. She talks about her tablets, her BP, her knee, her day, and Befikr answers out loud in her language.</p>
+    </li>
+    <li>
+      <h2>Befikr listens for what matters</h2>
+      <p class="muted">Medicines taken or missed, BP and sugar, pain, mood, sleep, scam calls. Fixed safety rules decide what is urgent, not a model's guess.</p>
+    </li>
+    <li>
+      <h2>You hear about it where you already are</h2>
+      <p class="muted">Urgent alerts by email, WhatsApp, SMS or Telegram the moment something is wrong. A consultant-style report every three days. A live dashboard. And if you spend your day in a terminal, Claude Code shows her status above your prompt:</p>
       <pre class="code">/plugin install befikr --marketplace Nemil21/befikr</pre>
-    </a>
-  </div>
+    </li>
+  </ol>
 </div>
 <script type="module">
   import { LOGO } from "/common.js";

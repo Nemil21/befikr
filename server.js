@@ -1,23 +1,31 @@
 // Befikr server: the parent's voice screen, the family dashboard, and a small
-// JSON API that the Claude Code plugin also uses. Built on node:http so the
-// prototype has only two dependencies.
+// JSON API that the Claude Code plugin also uses. Built on node:http to keep
+// dependencies to three (Claude SDK, zod, nodemailer).
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as store from "./src/store.js";
-import { seed } from "./src/seed.js";
+import { seed, VERSION } from "./src/seed.js";
 import { talk } from "./src/care.js";
 import { sweep, statusOf, stockDaysLeft, THRESHOLDS } from "./src/rules.js";
 import { generateReport, reportMarkdown } from "./src/report.js";
 import { aiEnabled, answerQuestion, translateForParent } from "./src/ai.js";
+import { channelStatus, contactsOf, deliver, notifyAlerts, notifyReport, testMessage, CHANNELS, KINDS, VALID } from "./src/notify.js";
 import { id, DAY, ago, fmtDay, fmtTime, localDate, gujaratiToDevanagari } from "./src/util.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(here, "public");
 const PORT = Number(process.env.PORT || 3000);
 
-let db = store.load() || store.replace(await seed());
+const stored = store.load();
+let db = stored?.version === VERSION ? stored : store.replace(await seed());
+
+// Notifications go out in the background: the parent's reply never waits on
+// an email server or a messaging API.
+function background(work) {
+  work.then(() => store.save(), (err) => console.error("notify:", err));
+}
 
 // ---------- views ----------
 
@@ -67,6 +75,10 @@ function publicState() {
     nextReportAt: nextReportAt(),
     messages: db.messages.slice(-10).reverse(),
     thresholds: THRESHOLDS,
+    channels: channelStatus(),
+    reach: contactsOf(db),
+    notifications: (db.notifications || []).slice(-20).reverse().map(({ html, text, ...n }) => n),
+    claudeCodeSeenAt: db.meta.claudeCodeSeenAt || null,
   };
 }
 
@@ -125,18 +137,32 @@ export const PRESET_MESSAGES = [
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json" };
 
+// No CORS headers: only Befikr's own pages (and the plugin, which isn't a
+// browser) may read her records.
 function send(res, code, body, type = "application/json; charset=utf-8") {
-  res.writeHead(code, { "content-type": type, "cache-control": "no-store", "access-control-allow-origin": "*" });
+  res.writeHead(code, { "content-type": type, "cache-control": "no-store" });
   res.end(typeof body === "string" || Buffer.isBuffer(body) ? body : JSON.stringify(body));
 }
 
+class BadRequest extends Error {
+  constructor(code, message) { super(message); this.code = code; }
+}
+
+// JSON only: a cross-site form can't send it without the browser asking first.
 async function readJson(req) {
-  let raw = "";
+  if (!String(req.headers["content-type"] || "").startsWith("application/json")) throw new BadRequest(415, "Send JSON.");
+  const chunks = [];
+  let size = 0;
   for await (const chunk of req) {
-    raw += chunk;
-    if (raw.length > 100_000) throw new Error("body too large");
+    size += chunk.length;
+    if (size > 100_000) throw new BadRequest(413, "That's too long.");
+    chunks.push(chunk);
   }
-  return raw ? JSON.parse(raw) : {};
+  if (!size) return {};
+  let body;
+  try { body = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { throw new BadRequest(400, "That isn't valid JSON."); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new BadRequest(400, "Send a JSON object.");
+  return body;
 }
 
 function serveStatic(res, urlPath) {
@@ -149,19 +175,31 @@ function serveStatic(res, urlPath) {
 
 const routes = {
   "GET /api/state": () => publicState(),
-  "GET /api/status": () => statusView(),
+  "GET /api/status": (_, q) => {
+    if (q.get("from") === "claude-code") db.meta.claudeCodeSeenAt = Date.now();
+    return statusView();
+  },
+  // What the parent's screen needs: her name, her language, and her son's name.
+  "GET /api/parent/me": () => {
+    const p = db.parent;
+    const lang = p.language;
+    const son = p.family[0];
+    return { lang, name: p.nameLocal?.[lang] || p.name, family: son ? son.nameLocal?.[lang] || son.name : null };
+  },
   "GET /api/presets": () => ({ messages: PRESET_MESSAGES.map((x) => x.en) }),
 
   "POST /api/talk": async (body) => {
     const text = String(body.text || "").trim().slice(0, 2000);
     if (!text) return [400, { error: "Say something first." }];
-    const { entry, raised } = await talk(db, text, Date.now());
+    const { entry, raised, urgent } = await talk(db, text, Date.now());
     store.save();
+    if (raised.length) background(notifyAlerts(db, raised));
     return {
       entry,
       reply: entry.reply,
       speak: { text: entry.lang === "gu" ? gujaratiToDevanagari(entry.reply) : entry.reply, lang: entry.lang },
       alerts: raised,
+      urgent,
       status: statusOf(db),
     };
   },
@@ -186,16 +224,20 @@ const routes = {
     return q.get("format") === "md" ? reportMarkdown(db, r) : { ...r, parent: db.parent };
   },
   "POST /api/reports/generate": async () => {
-    sweep(db);
+    const raised = sweep(db);
+    if (raised.length) background(notifyAlerts(db, raised));
     const r = await generateReport(db, Date.now());
     store.save();
+    background(notifyReport(db, r));
     return r;
   },
 
   "POST /api/messages": async (body) => {
     const text = String(body.text || "").trim().slice(0, 500);
     if (!text) return [400, { error: "empty message" }];
-    const m = { id: id("ms"), ts: Date.now(), from: body.from || db.parent.family[0]?.name || "Family", text, delivered: null };
+    // The sender is always one of her family, never whatever name a request claims.
+    const member = db.parent.family.find((f) => f.name === body.from) || db.parent.family[0];
+    const m = { id: id("ms"), ts: Date.now(), from: member?.name || "Family", text, delivered: null };
     const preset = PRESET_MESSAGES.find((x) => x.en === text);
     m.textForParent = preset?.[db.parent.language] || (await translateForParent(text, db.parent.language));
     db.messages.push(m);
@@ -225,7 +267,43 @@ const routes = {
     return { answer: (await answerQuestion(db, question, askContext())) || localAnswer(question), by: aiEnabled() ? "claude" : "rules" };
   },
 
+  // Where Befikr reaches the family: addresses, and which kinds go to each channel.
+  "POST /api/reach": (body) => {
+    const member = db.parent.family[0];
+    if (!member) return [400, { error: "no family member to update" }];
+    const contacts = { ...member.contacts };
+    for (const ch of Object.keys(CHANNELS)) {
+      if (body.contacts?.[ch] === undefined) continue;
+      const raw = String(body.contacts[ch]).trim();
+      const v = ch === "email" ? raw : raw.replace(/[\s()-]/g, "");
+      if (v && !VALID[ch](v)) return [400, { error: `That ${CHANNELS[ch].noun} doesn't look right.`, channel: ch }];
+      contacts[ch] = v;
+    }
+    const notify = { ...contactsOf(db).notify };
+    for (const ch of Object.keys(CHANNELS)) {
+      if (Array.isArray(body.notify?.[ch])) notify[ch] = body.notify[ch].filter((k) => KINDS.includes(k));
+    }
+    member.contacts = contacts;
+    member.notify = notify;
+    store.save();
+    return { reach: contactsOf(db), channels: channelStatus() };
+  },
+  "POST /api/reach/test": async (body) => {
+    const ch = String(body.channel || "");
+    if (!CHANNELS[ch]) return [400, { error: "unknown channel" }];
+    if (!contactsOf(db).contacts[ch]) return [400, { error: `Add a ${CHANNELS[ch].noun} first.` }];
+    const note = await deliver(db, testMessage(db), { only: ch });
+    store.save();
+    return { sends: note.sends };
+  },
+  // The email exactly as it was sent, for checking without a mail client.
+  "GET /api/notifications/preview": (_, q) => {
+    const n = (db.notifications || []).find((x) => x.id === q.get("id"));
+    return n ? { raw: n.html, type: "text/html; charset=utf-8" } : [404, { error: "not found" }];
+  },
+
   "POST /api/demo/reset": async () => {
+    if (process.env.BEFIKR_DEMO === "0") return [403, { error: "Reset is turned off." }];
     db = store.replace(await seed());
     return { ok: true };
   },
@@ -233,10 +311,6 @@ const routes = {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
-  if (req.method === "OPTIONS") {
-    res.writeHead(204, { "access-control-allow-origin": "*", "access-control-allow-headers": "content-type", "access-control-allow-methods": "GET,POST" });
-    return res.end();
-  }
   const handler = routes[`${req.method} ${url.pathname}`];
   if (!handler) return req.method === "GET" ? serveStatic(res, url.pathname) : send(res, 404, { error: "not found" });
   try {
@@ -244,8 +318,10 @@ const server = http.createServer(async (req, res) => {
     const out = await handler(body, url.searchParams);
     if (Array.isArray(out)) return send(res, out[0], out[1]);
     if (typeof out === "string") return send(res, 200, out, "text/markdown; charset=utf-8");
+    if (out?.raw !== undefined) return send(res, 200, out.raw, out.type);
     send(res, 200, out);
   } catch (err) {
+    if (err instanceof BadRequest) return send(res, err.code, { error: err.message });
     console.error(err);
     send(res, 500, { error: "Something went wrong." });
   }
@@ -255,13 +331,25 @@ const server = http.createServer(async (req, res) => {
 setInterval(async () => {
   const due = Date.now() >= nextReportAt();
   const raised = sweep(db);
-  if (due) await generateReport(db, Date.now());
+  if (raised.length) background(notifyAlerts(db, raised));
+  if (due) background(notifyReport(db, await generateReport(db, Date.now())));
   if (raised.length || due) store.save();
 }, 5 * 60 * 1000).unref();
+
+// Save before stopping, so `docker compose down` never loses the last few seconds.
+for (const signal of ["SIGTERM", "SIGINT"]) {
+  process.on(signal, () => {
+    store.flush();
+    server.close();
+    process.exit(0);
+  });
+}
 
 server.listen(PORT, () => {
   console.log(`Befikr is running on http://localhost:${PORT}`);
   console.log(`  Parent's voice screen:  http://localhost:${PORT}/parent`);
   console.log(`  Family dashboard:       http://localhost:${PORT}/family`);
   console.log(`  Understanding engine:   ${aiEnabled() ? "Claude (ANTHROPIC_API_KEY set)" : "offline rules (set ANTHROPIC_API_KEY to use Claude)"}`);
+  const ready = Object.entries(channelStatus()).filter(([, c]) => c.ready).map(([, c]) => c.label);
+  console.log(`  Family alerts by:       ${ready.length ? ready.join(", ") : "dashboard only (see .env.example to add email and messages)"}`);
 });
