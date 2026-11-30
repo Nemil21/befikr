@@ -40,6 +40,10 @@
 .keep input:checked + .switch::after { transform: translateX(16px); background: var(--on-accent); }
 .keep input:focus-visible + .switch { outline: 2px solid var(--text); outline-offset: 2px; }
 
+.demo-account { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border: 1px dashed var(--border); border-radius: 12px; }
+.demo-title { font-weight: 500; font-size: 14px; }
+.demo-creds { font: 13px var(--font-mono); color: var(--muted); margin-top: 4px; }
+.demo-account .btn { padding: 9px 16px; cursor: pointer; background: none; font-family: var(--font-mono); }
 .error { font-size: 13px; color: var(--danger); }
 .submit { width: 100%; padding: 15px 20px; cursor: pointer; }
 .submit:disabled { opacity: .6; cursor: progress; }

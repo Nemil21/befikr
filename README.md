@@ -8,7 +8,7 @@ Built for **India Runs on Voice** (Scaler × Wispr Flow), Round 2. Theme: **Heal
 
 **Live:** https://befikr.m9vgrwpajnfmy.ap-south-1.cs.amazonlightsail.com
 - Her screen: [`/parent`](https://befikr.m9vgrwpajnfmy.ap-south-1.cs.amazonlightsail.com/parent), no login (add `?demo` for tap-to-say sample sentences).
-- The family side, no account needed: [`/demo`](https://befikr.m9vgrwpajnfmy.ap-south-1.cs.amazonlightsail.com/demo) opens the seeded demo family's dashboard. Or make an account on [`/login`](https://befikr.m9vgrwpajnfmy.ap-south-1.cs.amazonlightsail.com/login?new) with any email (Neon Auth).
+- The family side: log in on [`/login`](https://befikr.m9vgrwpajnfmy.ap-south-1.cs.amazonlightsail.com/login?demo) with the demo account **demo@befikr.app / befikr-demo** (the page fills it in for you), or make your own account with any email (Neon Auth).
 - Docs: [`/docs`](https://befikr.m9vgrwpajnfmy.ap-south-1.cs.amazonlightsail.com/docs).
 
 ### Speaking with Wispr Flow

@@ -69,9 +69,16 @@
 
       <label class="keep"><input type="checkbox" name="keep" checked><span class="switch" aria-hidden="true"></span> Keep me logged in on this device</label>
 
+      <div class="demo-account">
+        <div>
+          <p class="demo-title">Just looking? Use the demo account</p>
+          <p class="demo-creds">demo@befikr.app · befikr-demo</p>
+        </div>
+        <button class="btn btn-outline" type="button" id="useDemo">Fill in</button>
+      </div>
+
       <p class="error" id="error" role="alert" hidden></p>
       <button class="btn btn-solid submit" id="submit" type="submit">Log in</button>
-      <a class="btn btn-outline submit" href="/demo">Try the demo, no account needed</a>
 
       <p class="swap" id="swap">New to Befikr? <a href="/login?new">Get started</a></p>
       <p class="fine">Your parent never needs a login. Only the family does.</p>
@@ -89,6 +96,16 @@
     // With sign-in off on this server there is nothing to log in to.
     const me = await fetch("/api/auth/me").then((r) => r.json()).catch(() => ({ enabled: false }));
     if (!me.enabled || me.user) location.replace(next);
+
+    const DEMO = { email: "demo@befikr.app", password: "befikr-demo" };
+    function fillDemo() {
+      if (creating) location.replace(`/login?demo${params.has("next") ? `&next=${encodeURIComponent(next)}` : ""}`);
+      form.email.value = DEMO.email;
+      form.password.value = DEMO.password;
+      submit.focus();
+    }
+    document.getElementById("useDemo").addEventListener("click", fillDemo);
+    if (params.has("demo")) fillDemo();
 
     if (creating) {
       document.title = "Befikr · Get started";
