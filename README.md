@@ -59,12 +59,13 @@ docker compose up --build
 
 Open **http://localhost:3000**. No keys are needed: Befikr ships with an offline understanding engine for Gujarati, Hindi and English, and starts with nine days of a demo family's history.
 
-- **http://localhost:3000/parent**: Mummy's screen. Use Chrome for the microphone (Chrome's speech recognition supports `gu-IN`, `hi-IN` and `en-IN`). Add `?demo` (**http://localhost:3000/parent?demo**) for sample sentences to tap instead of speaking.
+- **http://localhost:3000/parent**: Mummy's screen. Without a Sarvam key, use Chrome or Edge for the microphone (their speech recognition supports `gu-IN`, `hi-IN` and `en-IN`); with `SARVAM_API_KEY` set, any browser works. Add `?demo` (**http://localhost:3000/parent?demo**) for sample sentences to tap instead of speaking.
 - **http://localhost:3000/family**: Rohan's dashboard. It updates live as Mummy speaks.
 - **http://localhost:8025**: the Mailpit inbox, holding every email Befikr has sent Rohan.
 
 Everything else is optional and goes in a `.env` file (see `.env.example`):
 - `ANTHROPIC_API_KEY`: Claude takes over understanding free-form speech, writing her replies and writing the reports. Safety decisions stay with the fixed rules either way.
+- `SARVAM_API_KEY`: Sarvam AI hears her, speaks back in a Gujarati (or Hindi) voice and translates family messages. See [Her voice, with Sarvam](#her-voice-with-sarvam).
 - `SMTP_URL`: deliver email for real instead of to Mailpit.
 - `TWILIO_*` turns on WhatsApp and SMS, and `TELEGRAM_*` turns on Telegram.
 
@@ -88,7 +89,8 @@ Answer `y` to add the marketplace and press Enter for the user scope. The instal
 ## How it works
 
 ```
-Mummy speaks ──► Chrome speech recognition (gu-IN / hi-IN / en-IN)
+Mummy speaks ──► Sarvam Saaras (any browser, if SARVAM_API_KEY)
+                 └ or Chrome speech recognition (gu-IN / hi-IN / en-IN)
                      │
                      ▼
             understanding ── Claude, structured outputs (if ANTHROPIC_API_KEY)
@@ -104,13 +106,25 @@ Mummy speaks ──► Chrome speech recognition (gu-IN / hi-IN / en-IN)
 
 - **Safety never depends on the model.** Thresholds are fixed and tested (`src/rules.js`, `test/safety.test.js`). The offline engine runs on every sentence even when Claude is on, and its red flags, scam calls and readings are added to Claude's: the model can add to what the rules see, never hide something from them. Urgent replies are fixed text, chosen from what she just said, so saying the same emergency twice gets the same answer.
 - **Mixed languages are normal.** Code-mixed speech ("BP ની ગોળી", "ghutne mein dard") is understood in Gujarati script, Devanagari or romanised text, and Befikr replies in the language she used. Words match whole, so "goli" never reads as "li" (took) and "retired" never as "tired".
-- **Gujarati voice without a Gujarati voice.** Most browsers ship no Gujarati text-to-speech. Gujarati and Devanagari share a layout, so Befikr shifts Gujarati text into Devanagari and a Hindi voice reads it with near-Gujarati pronunciation.
+- **Gujarati voice without a Gujarati voice.** With Sarvam on, a Gujarati voice reads her replies. Without it, most browsers ship no Gujarati text-to-speech, so Befikr shifts Gujarati text into Devanagari (the two scripts share a layout) and a Hindi voice reads it with near-Gujarati pronunciation.
 - **Misheard input.** Readings are only accepted in plausible ranges (BP 70–260 over 40–160, sugar 30–600) and are repeated back in the reply ("BP 146/90 નોંધી લીધું") so she can correct them. Times, dates, tablet counts and strengths ("9:30", "30 બચી છે", "500 વાળી ગોળી") are never read as readings. A symptom she says has gone ("હવે દુખાવો નથી") is not recorded. A red flag is dropped only when she says plainly, right next to it, that it isn't there ("છાતીમાં દુખાવો નથી"); anything less clear still raises the alert, because a false alarm is better than a missed one.
 - **Honest numbers.** A dose she didn't mention is "not mentioned", never assumed taken or missed.
 
+## Her voice, with Sarvam
+
+Set `SARVAM_API_KEY` and [Sarvam AI](https://docs.sarvam.ai), built for Indian languages, takes over her voice. Her screen is still the same single button.
+
+- **Listening** (`saaras:v4`): her phone records her and the server transcribes it with the language detected automatically, so switching between Gujarati, Hindi and English mid-sentence is fine. Her medicines, the people she talks about and her doctor are sent as keyterms to help recognition. This works in Chrome, Safari, Firefox and Brave, not just Chrome. Clips stop at 28 seconds (Sarvam's REST limit is 30).
+- **Talking back** (`bulbul:v4-flash`): her replies and family messages are spoken by a Gujarati voice (`pooja_gu_conversational`; Hindi and English have their own), a little slower (`pace` 0.85) and louder than usual. Repeated lines are cached in memory.
+- **Translating** (`mayura:v1`, `modern-colloquial`): family messages reach her the way family talks, matched to the sender's gender, even without an Anthropic key.
+
+Every call falls back on failure: to the browser's speech recognition and voices, then to Claude or English for translation. Out of credits (402), a refused key (403) or a rate limit (429, retried once) is logged once and never shown to her. Cost, at Sarvam's listed prices: ₹0.49 a minute to listen, ₹2 per 1,000 characters to speak or translate, and ₹100 of free credits on signup. Shipping generated audio commercially needs [Sarvam's commercial licence](https://docs.sarvam.ai/api/getting-started/commercial-licensing) for some voices; check it before launch.
+
+Next, from Sarvam's docs: the realtime WebSocket for live captions while she speaks, `sarvam-105b` as a chat model for understanding without Claude, a pronunciation dictionary for medicine names, transliteration of romanised text before the offline engine, cloned voices (her son's own voice, with his consent) and batch transcription with speakers for recorded doctor visits.
+
 ## What it depends on
 
-- Chrome's built-in speech recognition, which sends her audio to Google's speech service. The microphone needs HTTPS or localhost.
+- For listening: Sarvam AI if `SARVAM_API_KEY` is set, which receives her voice and words. Otherwise Chrome's built-in speech recognition, which sends her audio to Google's speech service. The microphone needs HTTPS or localhost either way.
 - Optionally, the Anthropic API for richer understanding and reports (Claude Haiku for each sentence, Claude Opus for reports). Without it, understanding runs on the server with no AI at all.
 - Optionally, an SMTP server, Twilio (WhatsApp and SMS) or a Telegram bot to reach the family. The demo needs none of them.
 - Nothing from any government system, no hardware and no hospital integration.
@@ -121,8 +135,8 @@ Mummy speaks ──► Chrome speech recognition (gu-IN / hi-IN / en-IN)
 - **No login yet.** Run it on a private network or behind a password. Set `BEFIKR_DEMO=0` to turn off the demo reset.
 - **The family profile is set in code** (`src/seed.js`): her name, language, medicines and doctor. A setup screen for the family is next.
 - **Her consent** must be hers, under India's DPDP Act 2023: a spoken consent step in her language, and a way to keep something private, come before launch.
-- **Numbers said as words** ("એકસો એંશી") aren't read yet; Chrome usually writes digits.
-- **Quick messages** from the dashboard are read to her in Gujarati; other messages are read in English unless Claude is on to translate them.
+- **Numbers said as words** ("એકસો એંશી") aren't read yet; Chrome and Sarvam usually write digits.
+- **Quick messages** from the dashboard are read to her in Gujarati; other messages are read in English unless Sarvam or Claude is on to translate them.
 
 ## Project layout
 
@@ -135,6 +149,7 @@ Mummy speaks ──► Chrome speech recognition (gu-IN / hi-IN / en-IN)
 | `src/reply.js` | Spoken replies in Gujarati, Hindi and English |
 | `src/report.js` | The three-day care report |
 | `src/notify.js` | Email, WhatsApp, SMS and Telegram to the family |
+| `src/sarvam.js` | Optional Sarvam layer (listening, speaking, translating) |
 | `src/seed.js` | Demo family: Hansaben in Ahmedabad, Rohan in Jersey City |
 | `public/` | Mummy's screen, the family dashboard and the report |
 | `claude-plugin/` | The Claude Code plugin |

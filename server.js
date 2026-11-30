@@ -12,6 +12,7 @@ import { sweep, statusOf, stockDaysLeft, THRESHOLDS } from "./src/rules.js";
 import { generateReport, reportMarkdown } from "./src/report.js";
 import { aiEnabled, answerQuestion, translateForParent } from "./src/ai.js";
 import { channelStatus, contactsOf, deliver, notifyAlerts, notifyReport, testMessage, CHANNELS, KINDS, VALID } from "./src/notify.js";
+import { sarvamEnabled, transcribe, translate as sarvamTranslate, keytermsFor, genderOf, queueVoice, voiceFor } from "./src/sarvam.js";
 import { id, DAY, ago, fmtDay, fmtTime, localDate, gujaratiToDevanagari } from "./src/util.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -123,6 +124,22 @@ function localAnswer(question) {
   return topic ? `${head}\n\nWhat she said about ${topic[0]}:\n${pick(topic[1]) || "nothing recently"}` : `${head}\n\n${reportMarkdown(db, r)}`;
 }
 
+// What she said, understood and answered: the same path for typed text and her voice.
+async function hear(text, extra = {}) {
+  const { entry, raised, urgent } = await talk(db, text, Date.now());
+  Object.assign(entry, extra);
+  store.save();
+  if (raised.length) background(notifyAlerts(db, raised));
+  return {
+    entry,
+    reply: entry.reply,
+    speak: { text: entry.lang === "gu" ? gujaratiToDevanagari(entry.reply) : entry.reply, lang: entry.lang, audio: queueVoice(entry.reply, entry.lang, db.parent.voice) },
+    alerts: raised,
+    urgent,
+    status: statusOf(db),
+  };
+}
+
 // Quick messages the family can send without any AI: each has a ready
 // translation, so Mummy always hears them in her own language.
 export const PRESET_MESSAGES = [
@@ -146,6 +163,21 @@ function send(res, code, body, type = "application/json; charset=utf-8") {
 
 class BadRequest extends Error {
   constructor(code, message) { super(message); this.code = code; }
+}
+
+// Her voice clip as the browser recorded it. Like JSON, an audio body can't
+// come from a cross-site form without the browser asking first.
+async function readAudio(req) {
+  const mime = String(req.headers["content-type"] || "");
+  if (!mime.startsWith("audio/")) throw new BadRequest(415, "Send audio.");
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 5_000_000) throw new BadRequest(413, "That's too long.");
+    chunks.push(chunk);
+  }
+  return { audio: Buffer.concat(chunks), mime };
 }
 
 // JSON only: a cross-site form can't send it without the browser asking first.
@@ -179,29 +211,33 @@ const routes = {
     if (q.get("from") === "claude-code") db.meta.claudeCodeSeenAt = Date.now();
     return statusView();
   },
-  // What the parent's screen needs: her name, her language, and her son's name.
+  // What the parent's screen needs: her name, her language, her son's name,
+  // and whether the server listens (Sarvam) or the browser does.
   "GET /api/parent/me": () => {
     const p = db.parent;
     const lang = p.language;
     const son = p.family[0];
-    return { lang, name: p.nameLocal?.[lang] || p.name, family: son ? son.nameLocal?.[lang] || son.name : null };
+    return { lang, name: p.nameLocal?.[lang] || p.name, family: son ? son.nameLocal?.[lang] || son.name : null, voice: sarvamEnabled() };
   },
   "GET /api/presets": () => ({ messages: PRESET_MESSAGES.map((x) => x.en) }),
 
   "POST /api/talk": async (body) => {
     const text = String(body.text || "").trim().slice(0, 2000);
     if (!text) return [400, { error: "Say something first." }];
-    const { entry, raised, urgent } = await talk(db, text, Date.now());
-    store.save();
-    if (raised.length) background(notifyAlerts(db, raised));
-    return {
-      entry,
-      reply: entry.reply,
-      speak: { text: entry.lang === "gu" ? gujaratiToDevanagari(entry.reply) : entry.reply, lang: entry.lang },
-      alerts: raised,
-      urgent,
-      status: statusOf(db),
-    };
+    return hear(text);
+  },
+  // Her voice, heard by Sarvam in whichever language she speaks, then the same path as typed text.
+  "POST /api/parent/audio": async ({ audio, mime }) => {
+    if (!sarvamEnabled()) return [503, { error: "Listening on the server is off." }];
+    const heard = await transcribe(audio, mime, { keyterms: keytermsFor(db.parent) });
+    if (!heard) return [502, { error: "Couldn't hear that right now." }];
+    if (!heard.text) return { heard: "" };
+    const out = await hear(heard.text.slice(0, 2000), { heardBy: "sarvam", heardLanguage: heard.languageCode });
+    return { ...out, heard: heard.text, heardLanguage: heard.languageCode };
+  },
+  "GET /api/parent/voice": async (_, q) => {
+    const audio = await voiceFor(q.get("k"));
+    return audio ? { raw: audio, type: "audio/mpeg" } : [404, { error: "not found" }];
   },
 
   "POST /api/alerts/ack": (body) => {
@@ -239,7 +275,9 @@ const routes = {
     const member = db.parent.family.find((f) => f.name === body.from) || db.parent.family[0];
     const m = { id: id("ms"), ts: Date.now(), from: member?.name || "Family", text, delivered: null };
     const preset = PRESET_MESSAGES.find((x) => x.en === text);
-    m.textForParent = preset?.[db.parent.language] || (await translateForParent(text, db.parent.language));
+    const lang = db.parent.language;
+    m.textForParent = preset?.[lang] || (await sarvamTranslate(text, lang, { gender: genderOf(member?.relation) }))
+      || (await translateForParent(text, lang));
     db.messages.push(m);
     store.save();
     return m;
@@ -256,7 +294,7 @@ const routes = {
       const speakLang = m.textForParent ? lang : "en";
       const from = db.parent.family.find((f) => f.name === m.from)?.nameLocal?.[speakLang] || m.from;
       const line = speakLang === "gu" ? `${from} નો સંદેશ છે: ${said}` : speakLang === "hi" ? `${from} का संदेश है: ${said}` : `A message from ${m.from}: ${said}`;
-      return { ...m, line, speak: { text: speakLang === "gu" ? gujaratiToDevanagari(line) : line, lang: speakLang } };
+      return { ...m, line, speak: { text: speakLang === "gu" ? gujaratiToDevanagari(line) : line, lang: speakLang, audio: queueVoice(line, speakLang, db.parent.voice) } };
     });
     return { messages };
   },
@@ -311,10 +349,11 @@ const routes = {
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
-  const handler = routes[`${req.method} ${url.pathname}`];
+  const key = `${req.method} ${url.pathname}`;
+  const handler = routes[key];
   if (!handler) return req.method === "GET" ? serveStatic(res, url.pathname) : send(res, 404, { error: "not found" });
   try {
-    const body = req.method === "POST" ? await readJson(req) : {};
+    const body = req.method !== "POST" ? {} : key === "POST /api/parent/audio" ? await readAudio(req) : await readJson(req);
     const out = await handler(body, url.searchParams);
     if (Array.isArray(out)) return send(res, out[0], out[1]);
     if (typeof out === "string") return send(res, 200, out, "text/markdown; charset=utf-8");
@@ -350,6 +389,7 @@ server.listen(PORT, () => {
   console.log(`  Parent's voice screen:  http://localhost:${PORT}/parent`);
   console.log(`  Family dashboard:       http://localhost:${PORT}/family`);
   console.log(`  Understanding engine:   ${aiEnabled() ? "Claude (ANTHROPIC_API_KEY set)" : "offline rules (set ANTHROPIC_API_KEY to use Claude)"}`);
+  console.log(`  Her voice:              ${sarvamEnabled() ? "Sarvam (SARVAM_API_KEY set): listening, speaking and translating" : "the browser's own speech (set SARVAM_API_KEY for Sarvam)"}`);
   const ready = Object.entries(channelStatus()).filter(([, c]) => c.ready).map(([, c]) => c.label);
   console.log(`  Family alerts by:       ${ready.length ? ready.join(", ") : "dashboard only (see .env.example to add email and messages)"}`);
 });
