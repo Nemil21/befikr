@@ -9,6 +9,20 @@
   ].join(", ");
   const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  // ---------- loading ----------
+  // Until the page's first data arrives, its empty slots shimmer (motion.css).
+  // This file loads before the page's own scripts, so it sees that request.
+  const root = document.documentElement;
+  root.classList.add("m-loading");
+  const loaded = () => requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("m-loading")));
+  const realFetch = window.fetch.bind(window);
+  window.fetch = (...args) => {
+    const call = realFetch(...args);
+    if (root.classList.contains("m-loading") && /\/api\//.test(String(args[0]?.url ?? args[0]))) call.finally(loaded);
+    return call;
+  };
+  addEventListener("load", () => setTimeout(loaded, 2500)); // pages with no data to wait for
+
   // ---------- sound ----------
   let audio = null;
   function click(kind) {
@@ -104,7 +118,7 @@
       if (seen.has(el) || el.closest(".m-in:not(.m-shown)") || el.closest(".ring")) continue;
       seen.add(el);
       // Siblings that arrive together come in one after another.
-      el.style.setProperty("--m-delay", `${Math.min(i++, 8) * 45}ms`);
+      el.style.setProperty("--m-delay", `${Math.min(i++, 8) * 30}ms`);
       el.classList.add("m-in");
       shown.observe(el);
     }

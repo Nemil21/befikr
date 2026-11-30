@@ -30,12 +30,27 @@ a, button, [role="button"], [role="tab"], label, summary, .chip, .btn, .tab, .ro
 a.m-pressed:not([class*="logo"]) { opacity: .7; transition-duration: 0ms; }
 
 /* Content settling in as it appears (motion.js adds .m-in, then .m-shown). */
-.m-in { opacity: 0; transform: translateY(10px); }
+.m-in { opacity: 0; transform: translateY(6px); }
 .m-in.m-shown {
   opacity: 1; transform: none;
-  transition: opacity 520ms var(--ease-out), transform 620ms var(--ease-out);
+  transition: opacity 260ms var(--ease-out), transform 360ms var(--ease-out);
   transition-delay: var(--m-delay, 0ms);
 }
+
+/* Loading: until the first data arrives, slots the page fills in shimmer in
+   place of their content, so a new screen is never blank. */
+html.m-loading main :is(div, section, ul, ol, tbody)[id]:empty:not([hidden]),
+html.m-loading .appbar:empty {
+  display: block; min-height: 64px; border-radius: 16px;
+}
+html.m-loading main :is(p, h1, h2, h3, span, strong, b, time, small)[id]:empty:not([hidden]) {
+  display: inline-block; min-width: 9em; min-height: .9em; border-radius: 6px; vertical-align: middle;
+}
+html.m-loading :is(main :is(div, section, ul, ol, tbody, p, h1, h2, h3, span, strong, b, time, small)[id]:empty:not([hidden]), .appbar:empty) {
+  background: linear-gradient(100deg, var(--surface2) 30%, color-mix(in srgb, var(--text) 9%, var(--surface2)) 50%, var(--surface2) 70%) 0 0 / 250% 100%;
+  animation: m-shimmer 1.2s linear infinite;
+}
+@keyframes m-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
 
 /* Cards answer the pointer with their border, not by moving. */
 @media (hover: hover) {
@@ -47,5 +62,6 @@ a.m-pressed:not([class*="logo"]) { opacity: .7; transition-duration: 0ms; }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
   .m-in { opacity: 1; transform: none; }
+  html.m-loading * { animation: none !important; }
   .m-pressed { transform: none !important; }
 }

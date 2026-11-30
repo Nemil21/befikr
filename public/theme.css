@@ -1,6 +1,5 @@
 /* Befikr design tokens, from the Figma file "Befikr" (Tavish's design).
    Every page loads this first; page styles use only these variables. */
-@import url("https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&family=Gochi+Hand&family=Noto+Sans+Gujarati:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap");
 
 :root {
   --bg: #000000;
