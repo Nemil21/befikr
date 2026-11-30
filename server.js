@@ -387,7 +387,7 @@ async function telegramWebhook(req, res, secret) {
 // the browser's own password prompt. Her screen and what it calls stay open,
 // since she can't type a password; the Telegram webhook has its own secret.
 const PASSWORD = process.env.BEFIKR_PASSWORD || "";
-const OPEN = /^(GET \/parent$|GET \/(styles\.css|theme\.css|common\.js|favicon\.svg|manifest\.webmanifest|assets\/[\w.-]+)$|(GET|POST) \/api\/parent\/|POST \/api\/talk$|POST \/api\/telegram\/(?!link$))/;
+const OPEN = /^(GET \/parent$|GET \/(styles\.css|theme\.css|motion\.css|motion\.js|common\.js|favicon\.svg|manifest\.webmanifest|assets\/[\w.-]+)$|(GET|POST) \/api\/parent\/|POST \/api\/talk$|POST \/api\/telegram\/(?!link$))/;
 const digest = (s) => createHash("sha256").update(s).digest();
 function familyAllowed(req, key) {
   if (!PASSWORD || OPEN.test(key)) return true;

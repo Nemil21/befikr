@@ -1,0 +1,52 @@
+/* Small motion on every page: content settles in, presses give way, pages
+   cross-fade while the app bar stays put. Loaded after each page's own CSS.
+   Everything here switches off for people who ask for reduced motion. */
+
+:root {
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-press: cubic-bezier(.3, 0, .2, 1);
+}
+
+/* Moving between pages: the page cross-fades and lifts a few pixels; the
+   app bar and navbar keep their place. */
+@view-transition { navigation: auto; }
+.appbar, header.nav { view-transition-name: chrome; }
+::view-transition-old(root) { animation: 160ms var(--ease-press) both page-out; }
+::view-transition-new(root) { animation: 320ms var(--ease-out) both page-in; }
+::view-transition-group(chrome) { animation-duration: 0s; }
+@keyframes page-out { to { opacity: 0; transform: translateY(-4px); } }
+@keyframes page-in { from { opacity: 0; transform: translateY(6px); } }
+
+/* Presses: everything you can press gives way slightly and springs back. */
+a, button, [role="button"], [role="tab"], label, summary, .chip, .btn, .tab, .round, .rb {
+  transition:
+    transform 160ms var(--ease-out),
+    background-color 180ms ease, border-color 180ms ease, color 180ms ease,
+    box-shadow 220ms ease, opacity 180ms ease;
+}
+:is(button, [role="button"], [role="tab"], .chip, .btn, .tab, .round, .rb):not(:disabled, .ring):active {
+  transform: scale(.96);
+  transition-duration: 60ms;
+}
+a:not([class*="logo"]):active { opacity: .7; transition-duration: 60ms; }
+
+/* Content settling in as it appears (motion.js adds .m-in, then .m-shown). */
+.m-in { opacity: 0; transform: translateY(10px); }
+.m-in.m-shown {
+  opacity: 1; transform: none;
+  transition: opacity 520ms var(--ease-out), transform 620ms var(--ease-out);
+  transition-delay: var(--m-delay, 0ms);
+}
+
+/* Cards answer the pointer with their border, not by moving. */
+@media (hover: hover) {
+  :is(.card, .panel, .t-card, .stat, .metric):hover { border-color: color-mix(in srgb, var(--text) 22%, var(--border)); }
+  :is(.chip, .btn, .tab, .round, .rb):not(:disabled):hover { filter: brightness(1.12); }
+}
+:is(.card, .panel, .t-card, .stat, .metric) { transition: border-color 220ms ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+  .m-in { opacity: 1; transform: none; }
+  :is(button, [role="button"], [role="tab"], .chip, .btn, .tab, .round, .rb):active { transform: none; }
+}
