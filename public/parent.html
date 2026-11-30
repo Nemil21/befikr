@@ -3,40 +3,67 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0d5c4c">
+<meta name="theme-color" content="#000000">
 <title>Befikr</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;600;700&family=Noto+Sans+Gujarati:wght@400;600;700&family=Noto+Sans+Devanagari:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/parent.css">
 </head>
 <body>
-<!-- Her whole app is one button. Everything else (language, contacts,
-     medicines) is set up by the family, never asked of her. -->
-<div class="parent">
-  <header>
-    <h1 class="hello gu" id="hello"></h1>
-    <p class="date gu" id="date"></p>
-  </header>
-
-  <main class="stage">
-    <button class="talk" id="talk" type="button">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/></svg>
-      <span class="label gu" id="label"></span>
-    </button>
-    <p class="hint gu" id="hint" aria-live="polite"></p>
-    <div class="said-back gu" id="back" aria-live="polite"></div>
+<!-- Her app: one big button to talk, and her family's messages. Everything
+     else (language, contacts, medicines) is set up by the family. -->
+<div class="phone">
+  <main class="screen" id="talkScreen">
+    <header class="head"><h1 id="title"></h1><p id="sub"></p></header>
+    <section id="convo" aria-live="polite" style="display:contents"></section>
+    <div class="spacer"></div>
+    <div class="big" id="big">
+      <button class="ring" id="talk" type="button">
+        <span class="core">
+          <img class="mic" src="/assets/mic-big.svg" width="47.1" height="65.1" alt="">
+          <img class="stop" src="/assets/stop.svg" width="41.1" height="41.1" alt="">
+        </span>
+      </button>
+      <p class="label" id="label"></p>
+      <p class="notice" id="notice" aria-live="polite"></p>
+    </div>
+    <div class="spacer" id="spacer2"></div>
+    <p class="autostop" id="autostop" hidden></p>
+    <form class="write" id="write">
+      <label><span class="icon" style="width:22px;height:22px"><img src="/assets/kbd.svg" width="19.98" height="14.48" alt=""></span>
+        <input id="written" autocomplete="off" enterkeyhint="send"></label>
+      <button class="round" type="submit" id="sendBtn"><span class="icon" style="width:24px;height:24px"><img src="/assets/send.svg" width="22" height="22" alt=""></span></button>
+    </form>
+    <div id="calls" hidden style="display:contents"></div>
   </main>
+
+  <main class="screen" id="msgScreen" hidden>
+    <header class="head"><h1 id="msgTitle"></h1><p id="msgSub"></p></header>
+    <section id="msgList" style="display:contents"></section>
+    <div class="spacer"></div>
+    <button class="replyvoice" id="replyVoice" type="button">
+      <span class="icon" style="width:28px;height:28px"><img src="/assets/mic-reply.svg" width="18.67" height="25.67" alt=""></span>
+      <span id="replyLabel"></span>
+    </button>
+  </main>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tabTalk" aria-selected="true" type="button">
+      <span class="row"><span class="icon on" style="width:28px;height:28px"><img src="/assets/tab-mic-on.svg" width="18.67" height="25.67" alt=""></span><span class="icon off" style="width:28px;height:28px"><img src="/assets/tab-mic-off.svg" width="18.67" height="25.67" alt=""></span></span>
+      <span id="tabTalkLabel"></span>
+    </button>
+    <button class="tab" role="tab" id="tabMsg" aria-selected="false" type="button">
+      <span class="row"><span class="icon on" style="width:28px;height:28px"><img src="/assets/tab-msg-on.svg" width="23.33" height="23.33" alt=""></span><span class="icon off" style="width:28px;height:28px"><img src="/assets/tab-msg-off.svg" width="23.33" height="23.33" alt=""></span><span class="badge" id="badge" hidden></span></span>
+      <span id="tabMsgLabel"></span>
+    </button>
+  </nav>
 
   <!-- Only with ?demo in the address: sample sentences for a demo without speaking. -->
   <footer class="demo" id="demo" hidden>
-    <p class="small muted">Demo only: tap a sentence instead of speaking, or type one.</p>
+    <p>Demo only: tap a sentence instead of speaking.</p>
     <div class="phrases" id="phrases"></div>
-    <form class="typebox" id="typebox">
-      <input id="typed" class="gu" autocomplete="off" placeholder="Type what she would say" aria-label="Type what she would say">
-      <button class="btn" type="submit">Send</button>
-    </form>
   </footer>
 </div>
 
@@ -45,36 +72,55 @@ import { api, esc, speak, hush, unlockAudio } from "/common.js";
 
 const UI = {
   gu: {
-    hello: (n) => `નમસ્તે, ${n}`, speak: "બોલો", listening: "સાંભળું છું…", thinking: "એક ક્ષણ…",
-    idle: "બટન દબાવીને બોલો", go: "બોલો, હું સાંભળું છું", stop: "પૂરું થાય એટલે ફરી દબાવો",
+    hello: (n) => `નમસ્તે, ${n}`, speak: "દબાવો અને બોલો", again: "ફરી બોલો", listening: "સાંભળું છું…", calm: "આરામથી બોલો",
+    stopLabel: "રોકવા દબાવો", autostop: "તમે અટકશો એટલે આપમેળે બંધ થશે", thinking: "એક ક્ષણ…", speaking: "બોલી રહ્યું છે…",
+    idle: "બટન દબાવીને બોલો", go: "બોલો, હું સાંભળું છું", stop: "પૂરું થાય એટલે ફરી દબાવો", question: "આજનો સવાલ", write: "અથવા અહીં લખો…", send: "મોકલો",
     prompt: { morning: "સવારની ગોળી લીધી? BP માપ્યું?", afternoon: "જમી લીધું? કેવું લાગે છે?", night: "આજનો દિવસ કેવો ગયો? રાતની ગોળી લીધી?" },
-    unheard: "કંઈ સંભળાયું નહીં. ફરી દબાવો.", call: "108 પર ફોન કરો", from: (n) => `${n}નો સંદેશ`,
+    unheard: "કંઈ સંભળાયું નહીં. ફરી દબાવો.", call: "108 પર ફોન કરો", callFam: (s) => `${s}ને ફોન કરો`, sent: (s) => `${s}ને સંદેશ મોકલ્યો`,
     nomic: (s) => `આ ફોનમાં માઇક ચાલતું નથી. ${s}ને કહો.`, denied: (s) => `માઇક બંધ છે. ${s}ને કહો.`,
     offline: "અત્યારે જોડાણ નથી. થોડી વાર પછી ફરી દબાવો.",
     browser: (s) => `આ બ્રાઉઝરમાં સાંભળવાનું ચાલતું નથી. ${s}ને કહો.`,
+    tabTalk: "બોલો", tabMsg: "સંદેશા", from: (names) => `${names.join(" અને ")} તરફથી`, none: "હજી કોઈ સંદેશ નથી.",
+    listen: "સાંભળો", heard: "સાંભળ્યું", reply: "જવાબ બોલો", now: "હમણાં", yesterday: "ગઈકાલે",
+    took: (m) => `${m} લીધી`, missed: (m) => `${m} રહી ગઈ`, tablet: (p) => `${p} ની ગોળી`, sugar: "સુગર",
   },
   hi: {
-    hello: (n) => `नमस्ते, ${n}`, speak: "बोलिए", listening: "सुन रही हूँ…", thinking: "एक पल…",
-    idle: "बटन दबाइए और बोलिए", go: "बोलिए, मैं सुन रही हूँ", stop: "बात पूरी हो तो फिर दबाइए",
+    hello: (n) => `नमस्ते, ${n}`, speak: "दबाइए और बोलिए", again: "फिर से बोलिए", listening: "सुन रही हूँ…", calm: "आराम से बोलिए",
+    stopLabel: "रोकने के लिए दबाइए", autostop: "आप रुकेंगी तो अपने आप बंद हो जाएगा", thinking: "एक पल…", speaking: "बोल रहा है…",
+    idle: "बटन दबाइए और बोलिए", go: "बोलिए, मैं सुन रही हूँ", stop: "बात पूरी हो तो फिर दबाइए", question: "आज का सवाल", write: "या यहाँ लिखिए…", send: "भेजिए",
     prompt: { morning: "सुबह की गोली ली? BP नापा?", afternoon: "खाना खा लिया? कैसा लग रहा है?", night: "आज का दिन कैसा रहा? रात की गोली ली?" },
-    unheard: "कुछ सुनाई नहीं दिया। फिर से दबाइए।", call: "108 पर फोन कीजिए", from: (n) => `${n} का संदेश`,
+    unheard: "कुछ सुनाई नहीं दिया। फिर से दबाइए।", call: "108 पर फोन कीजिए", callFam: (s) => `${s} को फोन कीजिए`, sent: (s) => `${s} को संदेश भेजा`,
     nomic: (s) => `इस फ़ोन में माइक नहीं चल रहा। ${s} को बताइए।`, denied: (s) => `माइक बंद है। ${s} को बताइए।`,
     offline: "अभी जुड़ नहीं पा रहे। थोड़ी देर बाद फिर दबाइए।",
     browser: (s) => `इस ब्राउज़र में सुनना नहीं चलता। ${s} को बताइए।`,
+    tabTalk: "बोलिए", tabMsg: "संदेश", from: (names) => `${names.join(" और ")} की ओर से`, none: "अभी कोई संदेश नहीं।",
+    listen: "सुनिए", heard: "सुन लिया", reply: "जवाब बोलिए", now: "अभी", yesterday: "कल",
+    took: (m) => `${m} ली`, missed: (m) => `${m} छूट गई`, tablet: (p) => `${p} की गोली`, sugar: "शुगर",
   },
   en: {
-    hello: (n) => `Namaste, ${n}`, speak: "Speak", listening: "Listening…", thinking: "One moment…",
-    idle: "Press the button and speak", go: "Go ahead, I'm listening", stop: "Press again when you're done",
+    hello: (n) => `Namaste, ${n}`, speak: "Press and speak", again: "Speak again", listening: "Listening…", calm: "Take your time",
+    stopLabel: "Press to stop", autostop: "It stops by itself when you pause", thinking: "One moment…", speaking: "Speaking…",
+    idle: "Press the button and speak", go: "Go ahead, I'm listening", stop: "Press again when you're done", question: "Today's question", write: "Or type here…", send: "Send",
     prompt: { morning: "Did you take your morning tablets? Checked your BP?", afternoon: "Have you eaten? How are you feeling?", night: "How was your day? Taken your night tablets?" },
-    unheard: "I didn't hear anything. Press again.", call: "Call 108", from: (n) => `Message from ${n}`,
+    unheard: "I didn't hear anything. Press again.", call: "Call 108", callFam: (s) => `Call ${s}`, sent: (s) => `Message sent to ${s}`,
     nomic: (s) => `The microphone doesn't work on this phone. Tell ${s}.`, denied: (s) => `The microphone is off. Tell ${s}.`,
     offline: "Can't connect right now. Press again in a little while.",
     browser: (s) => `This browser can't listen. Tell ${s}.`,
+    tabTalk: "Talk", tabMsg: "Messages", from: (names) => `From ${names.join(" and ")}`, none: "No messages yet.",
+    listen: "Listen", heard: "Heard", reply: "Reply by voice", now: "Just now", yesterday: "Yesterday",
+    took: (m) => `Took ${m}`, missed: (m) => `Missed ${m}`, tablet: (p) => `${p} tablet`, sugar: "Sugar",
   },
 };
+// Short names for what Befikr noted, in her language.
+const SYMPTOM = {
+  gu: { "knee pain": "ઘૂંટણમાં દુખાવો", "chest pain": "છાતીમાં દુખાવો", headache: "માથાનો દુખાવો", dizziness: "ચક્કર", "back pain": "કમરનો દુખાવો", breathlessness: "શ્વાસ ચડે", fall: "પડી ગયાં", tiredness: "થાક" },
+  hi: { "knee pain": "घुटने में दर्द", "chest pain": "सीने में दर्द", headache: "सिरदर्द", dizziness: "चक्कर", "back pain": "कमर दर्द", breathlessness: "साँस फूलना", fall: "गिर गईं", tiredness: "थकान" },
+};
+const PURPOSE = { gu: { sugar: "સુગર", cholesterol: "કોલેસ્ટ્રોલ" }, hi: { sugar: "शुगर", cholesterol: "कोलेस्ट्रॉल" } };
 const LOCALE = { gu: "gu-IN", hi: "hi-IN", en: "en-IN" };
 const PHRASES = [
   "સવારે BP ની ગોળી લીધી. BP 138 ઉપર 84 આવ્યું.",
+  "BP ની ગોળી લીધી, પણ ઘૂંટણમાં દુખે છે.",
   "આજે જયાબેન સાથે મંદિર ગઈ હતી, બહુ મજા આવી.",
   "BP ની ગોળી લીધી, પણ છાતીમાં ભારે લાગે છે અને BP 182 ઉપર 104 આવ્યું.",
   "બેંક થી ફોન આવ્યો હતો, OTP માંગતા હતા.",
@@ -84,20 +130,19 @@ const PHRASES = [
 
 const $ = (id) => document.getElementById(id);
 const talkBtn = $("talk");
-let me = { lang: "gu", name: "", family: "", voice: false };
+let me = { lang: "gu", name: "", family: "", call: null, voice: false };
 let t = UI.gu;
 let state = "idle"; // idle | listening | thinking
 let speaking = Promise.resolve();
 const waiting = []; // family messages that arrived while she was talking
 
-function setState(next, hint) {
-  state = next;
-  talkBtn.classList.toggle("listening", next === "listening");
-  talkBtn.classList.toggle("thinking", next === "thinking");
-  $("label").textContent = next === "listening" ? t.listening : next === "thinking" ? t.thinking : t.speak;
-  talkBtn.setAttribute("aria-label", next === "listening" ? t.stop : t.idle);
-  $("hint").textContent = hint ?? (next === "listening" ? t.go : next === "thinking" ? "" : prompt());
-}
+// What the Talk screen shows: the question of the day, what she is saying,
+// or the last exchange (her words, the reply, what was noted).
+const convo = { said: "", live: "", reply: null, incoming: null, speakingNow: false };
+let notice = "";
+
+const fam = () => me.family || "family";
+const icon = (src, box, w, h) => `<span class="icon" style="width:${box}px;height:${box}px"><img src="/assets/${src}.svg" width="${w}" height="${h}" alt=""></span>`;
 
 // A gentle question for the time of day, so the button never faces a blank page.
 function prompt() {
@@ -105,15 +150,78 @@ function prompt() {
   return t.prompt[h < 12 ? "morning" : h < 17 ? "afternoon" : "night"];
 }
 
+function noted(events = []) {
+  const local = SYMPTOM[me.lang] || {};
+  const out = [];
+  for (const e of events) {
+    if (e.type === "medicine") {
+      const purpose = me.meds?.[e.medicineId];
+      out.push((e.status === "taken" ? t.took : t.missed)(purpose ? t.tablet(PURPOSE[me.lang]?.[purpose] || purpose) : e.name.split(" ")[0]));
+    }
+    else if (e.kind === "bp") out.push(`BP ${e.systolic}/${e.diastolic}`);
+    else if (e.kind === "sugar") out.push(`${t.sugar} ${e.value}`);
+    else if (e.type === "symptom" && e.status !== "better") out.push(local[e.name] || e.name);
+  }
+  return [...new Set(out)].slice(0, 4);
+}
+
+function render() {
+  const view = state === "listening" ? "listening" : convo.reply?.urgent ? "urgent" : convo.reply || convo.said ? "reply" : convo.incoming ? "message" : "idle";
+  const hello = t.hello(me.name || "");
+  $("title").textContent = view === "listening" ? t.listening : hello;
+  $("sub").textContent = view === "listening" ? t.calm : view === "idle" ? new Intl.DateTimeFormat(LOCALE[me.lang], { weekday: "long", day: "numeric", month: "long" }).format(new Date()) : "";
+
+  let html = "";
+  if (view === "idle") html = `<div class="card question"><span class="k">${esc(t.question)}</span><span class="q">${esc(prompt())}</span></div>`;
+  if (view === "listening") {
+    const bars = [8, 16, 24, 12, 30, 18, 10, 26, 14, 20, 8, 22, 12, 28, 16, 10, 6].map((h, i) => `<i style="height:${h}px;animation-delay:${(i % 5) * 0.12}s"></i>`).join("");
+    html = `<div class="card transcript"><div class="live ${convo.live ? "" : "waiting"}">${esc(convo.live || t.go)}</div><div class="wave">${bars}</div></div>`;
+  }
+  if (view === "reply" || view === "urgent") {
+    if (convo.said) html += `<div class="she">${esc(convo.said)}</div>`;
+    const r = convo.reply;
+    html += r
+      ? `<div class="said ${r.urgent ? "urgent" : ""}"><div class="speaking" ${convo.speakingNow ? "" : "hidden"}>${icon("speaker", 20, 18.05, 13.17)}${esc(t.speaking)}</div><p>${esc(r.text)}</p></div>`
+      : `<div class="said thinking"><p>${esc(t.thinking)}</p></div>`;
+    if (r?.urgent) html += `<div class="sent">${icon("check-sent", 18, 13.8, 10.05)}${esc(t.sent(fam()))}</div>`;
+    else if (r) {
+      const chips = noted(r.events);
+      if (chips.length) html += `<div class="noted">${chips.map((c) => `<span class="chip">${icon("check-noted", 16, 12.27, 8.93)}${esc(c)}</span>`).join("")}</div>`;
+    }
+  }
+  if (view === "message") {
+    const m = convo.incoming;
+    html = `<div class="said"><div class="from"><span class="avatar ${m.member === 0 ? "first" : ""}">${esc((m.from || "?")[0])}</span><b>${esc(m.fromLocal || m.from)}</b></div><div class="speaking" ${convo.speakingNow ? "" : "hidden"}>${icon("speaker", 20, 18.05, 13.17)}${esc(t.speaking)}</div><p>${esc(m.said)}</p></div>`;
+  }
+  $("convo").innerHTML = html;
+
+  const small = view === "reply" || view === "message";
+  talkBtn.className = `ring ${state === "listening" ? "listening" : ""} ${state === "thinking" ? "thinking" : ""} ${small ? "small" : ""}`;
+  $("big").className = `big ${small ? "small" : ""} ${view === "listening" ? "listening" : ""}`;
+  $("big").hidden = view === "urgent";
+  $("label").textContent = state === "listening" ? t.stopLabel : state === "thinking" ? t.thinking : small ? t.again : t.speak;
+  talkBtn.setAttribute("aria-label", state === "listening" ? t.stop : t.idle);
+  $("notice").textContent = notice;
+  $("spacer2").hidden = small;
+  $("autostop").hidden = view !== "listening";
+  $("autostop").textContent = t.autostop;
+  $("write").hidden = view === "listening" || view === "urgent";
+
+  const calls = $("calls");
+  calls.hidden = view !== "urgent";
+  calls.innerHTML = view !== "urgent" ? "" : `<a class="call108" href="tel:108">${icon("phone-108", 32, 29.21, 29.21)}${esc(t.call)}</a>${me.call ? `<a class="callfam" href="tel:${esc(me.call)}">${icon("phone-family", 24, 21.71, 21.71)}${esc(t.callFam(fam()))}</a>` : ""}`;
+}
+
+function setState(next, msg = "") {
+  state = next;
+  notice = msg;
+  if (next === "listening") convo.live = "";
+  render();
+}
+
 // Messages that arrived while she was talking wait until she has heard the reply.
 function flush() {
   if (state === "idle") while (waiting.length) showMessage(waiting.shift());
-}
-
-function show({ text, kind = "", from = "" }) {
-  const back = $("back");
-  back.className = `said-back gu ${kind}`;
-  back.innerHTML = `${from ? `<div class="from">${esc(from)}</div>` : ""}<div>${esc(text)}</div>${kind === "urgent" ? `<a class="call" href="tel:108">📞 ${esc(t.call)}</a>` : ""}`;
 }
 
 // A short rising tone so she knows the phone is listening.
@@ -136,15 +244,26 @@ function chime(up = true) {
   } catch {}
 }
 
-function answer(out, hint) {
-  show({ text: out.reply, kind: out.urgent ? "urgent" : "" });
-  setState("idle", hint);
-  speaking = speaking.then(() => speak(out.reply, out.entry.lang, out.speak?.audio)).then(flush);
+function answer(out, heard) {
+  if (heard) convo.said = heard;
+  convo.incoming = null;
+  convo.reply = { text: out.reply, urgent: out.urgent, events: out.entry?.events };
+  convo.speakingNow = true;
+  setState("idle");
+  speaking = speaking.then(() => speak(out.reply, out.entry.lang, out.speak?.audio)).then(() => {
+    convo.speakingNow = false;
+    render();
+    flush();
+  });
 }
 
 async function send(text) {
   if (!text.trim() || state === "thinking") return;
-  setState("thinking", `“${text}”`);
+  showTab("talk");
+  convo.said = text.trim();
+  convo.reply = null;
+  convo.incoming = null;
+  setState("thinking");
   try {
     answer(await api("/api/talk", { text }));
   } catch {
@@ -170,7 +289,7 @@ async function record() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   } catch (e) {
-    return setState("idle", e?.name === "NotAllowedError" ? t.denied(me.family || "family") : t.nomic(me.family || "family"));
+    return setState("idle", e?.name === "NotAllowedError" ? t.denied(fam()) : t.nomic(fam()));
   }
   const recorder = new MediaRecorder(stream);
   const parts = [];
@@ -211,6 +330,9 @@ async function record() {
 }
 
 async function sendAudio(blob) {
+  convo.said = "";
+  convo.reply = null;
+  convo.incoming = null;
   setState("thinking");
   try {
     const res = await fetch("/api/parent/audio", { method: "POST", headers: { "content-type": blob.type || "audio/webm" }, body: blob });
@@ -221,7 +343,7 @@ async function sendAudio(blob) {
       setState("idle", t.unheard);
       return flush();
     }
-    answer(out, `“${out.heard}”`);
+    answer(out, out.heard);
   } catch {
     if (SR && !navigator.brave) me.voice = false; // the browser listens next time
     setState("idle", t.offline);
@@ -245,12 +367,13 @@ function listen() {
   const wait = (ms) => { clearTimeout(quiet); quiet = setTimeout(() => rec?.stop(), ms); };
   rec.onresult = (e) => {
     heard = Array.from(e.results, (r) => r[0].transcript).join(" ").replace(/\s+/g, " ").trim();
-    $("hint").textContent = heard;
+    convo.live = heard;
+    render();
     wait(4000); // older speakers pause mid-sentence
   };
   rec.onerror = (e) => {
-    if (e.error === "not-allowed" || e.error === "service-not-allowed") failed = t.denied(me.family || "family");
-    else if (e.error === "network") failed = navigator.brave ? t.browser(me.family || "family") : t.offline;
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") failed = t.denied(fam());
+    else if (e.error === "network") failed = navigator.brave ? t.browser(fam()) : t.offline;
   };
   rec.onend = () => {
     clearTimeout(quiet);
@@ -265,43 +388,123 @@ function listen() {
   wait(8000);
 }
 
-talkBtn.addEventListener("click", () => {
+function press() {
   if (state === "thinking") return;
   if (state === "listening") return rec ? rec.stop() : clip?.stop();
   unlockAudio();
+  showTab("talk");
   if (me.voice && canRecord()) return record();
   // Brave has the API but not the service behind it, so it can't listen either.
-  if (!SR || navigator.brave) return setState("idle", t.browser(me.family || "family"));
+  if (!SR || navigator.brave) return setState("idle", t.browser(fam()));
   listen();
+}
+talkBtn.addEventListener("click", press);
+$("replyVoice").addEventListener("click", press);
+
+$("write").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const v = $("written").value;
+  if (state !== "idle" || !v.trim()) return;
+  $("written").value = "";
+  unlockAudio();
+  send(v);
 });
 
-// ---------- messages from the family, read aloud ----------
+// ---------- messages from the family ----------
+let messages = [];
+const SEEN_KEY = "befikr.seenMessages";
+let seen = 0;
+try { seen = Number(localStorage.getItem(SEEN_KEY)) || 0; } catch {}
+
 function showMessage(m) {
-  show({ text: m.line, kind: "family" });
+  convo.incoming = m;
+  convo.said = "";
+  convo.reply = null;
+  convo.speakingNow = true;
+  render();
   chime(true);
-  speaking = speaking.then(() => speak(m.line, m.speak.lang, m.speak.audio));
+  speaking = speaking.then(() => speak(m.line, m.speak.lang, m.speak.audio)).then(() => {
+    convo.speakingNow = false;
+    render();
+  });
 }
 
 async function inbox() {
   try {
-    const { messages } = await api("/api/parent/inbox", {});
-    for (const m of messages) state === "idle" ? showMessage(m) : waiting.push(m);
+    const { messages: fresh } = await api("/api/parent/inbox", {});
+    for (const m of fresh) state === "idle" ? showMessage(m) : waiting.push(m);
+    if (fresh.length) loadMessages();
   } catch {}
 }
+
+function when(ts) {
+  const d = new Date(ts);
+  const now = new Date();
+  if (Date.now() - ts < 3600000) return t.now;
+  if (d.toDateString() === now.toDateString()) return new Intl.DateTimeFormat(LOCALE[me.lang], { hour: "numeric", minute: "2-digit" }).format(d);
+  if (d.toDateString() === new Date(Date.now() - 86400000).toDateString()) return t.yesterday;
+  return new Intl.DateTimeFormat(LOCALE[me.lang], { weekday: "long", day: "numeric", month: "long" }).format(d);
+}
+
+function renderMessages() {
+  const unread = messages.filter((m) => m.ts > seen).length;
+  $("badge").textContent = unread;
+  $("badge").hidden = !unread;
+  const names = [...new Set(messages.map((m) => m.fromLocal || m.from))].slice(0, 2);
+  $("msgTitle").textContent = t.tabMsg;
+  $("msgSub").textContent = names.length ? t.from(names) : "";
+  $("msgList").innerHTML = messages.length ? messages.map((m, i) => {
+    const fresh = m.ts > shownSeen;
+    return `<article class="msg ${fresh ? "new" : ""}">
+      <div class="from"><span class="avatar ${m.member === 0 ? "first" : ""}">${esc((m.from || "?")[0])}</span><span class="who"><b>${esc(m.fromLocal || m.from)}</b><span>${esc(when(m.ts))}</span></span></div>
+      <p>${esc(m.said)}</p>
+      <button class="listen" type="button" data-i="${i}">${fresh ? icon("play", 20, 12.5, 15) : icon("check-heard", 20, 15, 10.83)}${esc(fresh ? t.listen : t.heard)}</button>
+    </article>`;
+  }).join("") : `<p class="empty">${esc(t.none)}</p>`;
+}
+
+async function loadMessages() {
+  try {
+    ({ messages } = await api("/api/parent/messages"));
+    renderMessages();
+  } catch {}
+}
+
+$("msgList").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-i]");
+  if (!b) return;
+  unlockAudio();
+  hush();
+  const m = messages[b.dataset.i];
+  speaking = speak(m.line, m.speak.lang, m.speak.audio);
+});
+
+// The messages that were new when she opened the tab stay marked as new while she's there.
+let shownSeen = seen;
+function showTab(which) {
+  const talk = which === "talk";
+  $("talkScreen").hidden = !talk;
+  $("msgScreen").hidden = talk;
+  $("tabTalk").setAttribute("aria-selected", String(talk));
+  $("tabMsg").setAttribute("aria-selected", String(!talk));
+  if (!talk) {
+    shownSeen = seen;
+    seen = Math.max(seen, ...messages.map((m) => m.ts));
+    try { localStorage.setItem(SEEN_KEY, String(seen)); } catch {}
+    renderMessages();
+    loadMessages();
+  }
+}
+$("tabTalk").addEventListener("click", () => showTab("talk"));
+$("tabMsg").addEventListener("click", () => showTab("messages"));
 
 // ---------- demo helpers ----------
 if (new URLSearchParams(location.search).has("demo")) {
   $("demo").hidden = false;
-  $("phrases").innerHTML = PHRASES.map((p, i) => `<button type="button" class="gu" data-i="${i}">${esc(p)}</button>`).join("");
+  $("phrases").innerHTML = PHRASES.map((p, i) => `<button type="button" data-i="${i}">${esc(p)}</button>`).join("");
   $("phrases").addEventListener("click", (e) => {
     const b = e.target.closest("button");
-    if (b && state === "idle") send(PHRASES[b.dataset.i]);
-  });
-  $("typebox").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const v = $("typed").value;
-    $("typed").value = "";
-    if (state === "idle") send(v);
+    if (b && state === "idle") { unlockAudio(); send(PHRASES[b.dataset.i]); }
   });
 }
 
@@ -309,9 +512,14 @@ async function start() {
   try { me = await api("/api/parent/me"); } catch {}
   t = UI[me.lang] || UI.gu;
   document.documentElement.lang = me.lang;
-  $("hello").textContent = t.hello(me.name);
-  $("date").textContent = new Intl.DateTimeFormat(LOCALE[me.lang], { weekday: "long", day: "numeric", month: "long" }).format(new Date());
+  $("written").placeholder = t.write;
+  $("written").setAttribute("aria-label", t.write);
+  $("sendBtn").setAttribute("aria-label", t.send);
+  $("tabTalkLabel").textContent = t.tabTalk;
+  $("tabMsgLabel").textContent = t.tabMsg;
+  $("replyLabel").textContent = t.reply;
   setState("idle");
+  await loadMessages();
   inbox();
   setInterval(inbox, 4000);
 }
