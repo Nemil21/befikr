@@ -103,7 +103,7 @@
       entry.target.classList.add("m-shown");
       shown.unobserve(entry.target);
     }
-  }, { rootMargin: "0px 0px -6% 0px", threshold: 0.05 });
+  }, { threshold: 0.01 });
 
   // After the first load, a redraw of what was already there (innerHTML
   // replaced on a refresh) appears at once; only new content settles in.
@@ -115,7 +115,7 @@
     found.push(...(root.querySelectorAll?.(REVEAL) || []));
     let i = 0;
     for (const el of found) {
-      if (seen.has(el) || el.closest(".m-in:not(.m-shown)") || el.closest(".ring")) continue;
+      if (seen.has(el) || el.closest(".m-in:not(.m-shown)") || el.closest(".ring, .tabs, nav, header")) continue;
       seen.add(el);
       // Siblings that arrive together come in one after another.
       el.style.setProperty("--m-delay", `${Math.min(i++, 8) * 30}ms`);
