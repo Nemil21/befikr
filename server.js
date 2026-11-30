@@ -228,7 +228,7 @@ async function readJson(req) {
 }
 
 function serveStatic(res, urlPath) {
-  const pages = { "/": "index.html", "/parent": "parent.html", "/family": "family.html", "/report": "report.html", "/ask": "ask.html", "/messages": "messages.html", "/medicines": "medicines.html", "/login": "login.html" };
+  const pages = { "/": "index.html", "/parent": "parent.html", "/family": "family.html", "/report": "report.html", "/ask": "ask.html", "/messages": "messages.html", "/medicines": "medicines.html", "/login": "login.html", "/docs": "docs.html" };
   const rel = pages[urlPath] || urlPath.replace(/^\/+/, "");
   const file = path.join(PUBLIC, path.normalize(rel));
   if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, { error: "not found" });
@@ -419,9 +419,13 @@ function passwordGiven(req) {
 // With Neon Auth on (NEON_AUTH_BASE_URL), the family logs in on /login. The
 // home page, the login page and plain styles, scripts and images stay open;
 // BEFIKR_PASSWORD still works alongside it for the Claude Code plugin.
-const AUTH_OPEN = /^(GET \/(login)?$|GET \/[\w.-]+\.(css|js|svg|webmanifest)$|GET \/assets\/[\w.-]+$|(GET|POST) \/api\/auth\/)/;
+const AUTH_OPEN = /^(GET \/(login|docs)?$|GET \/[\w.-]+\.(css|js|svg|webmanifest)$|GET \/assets\/[\w.-]+$|(GET|POST) \/api\/auth\/)/;
+// "Try the demo" on /login: the seeded demo family, without an account.
+const DEMO_COOKIE = "befikr_demo=1";
+const inDemo = (req) => String(req.headers.cookie || "").split(/;\s*/).includes(DEMO_COOKIE);
 async function familyAllowed(req, key) {
   if (OPEN.test(key)) return true;
+  if (authEnabled && inDemo(req)) return true;
   if (!PASSWORD && !authEnabled) return true;
   if (passwordGiven(req)) return true;
   if (!authEnabled) return false;
@@ -434,10 +438,17 @@ const secureCookies = (req) => /^https:/.test(process.env.BEFIKR_PUBLIC_URL || "
 // Sign-in, sign-up and sign-out set or clear the session cookie, so they
 // answer here rather than through the JSON routes.
 async function authRoute(req, res, key) {
-  if (key === "GET /api/auth/me") return send(res, 200, { enabled: authEnabled, user: authEnabled ? await userFor(tokenFrom(req)) : null });
+  if (key === "GET /api/auth/me") {
+    const user = authEnabled ? await userFor(tokenFrom(req)) : null;
+    return send(res, 200, { enabled: authEnabled, user: user || (authEnabled && inDemo(req) ? { name: "Demo", demo: true } : null) });
+  }
+  if (key === "GET /demo") {
+    res.writeHead(302, { "set-cookie": `${DEMO_COOKIE}; Path=/; SameSite=Lax; Max-Age=${7 * 86400}`, location: "/family", "cache-control": "no-store" });
+    return res.end();
+  }
   if (key === "GET /logout" || key === "POST /api/auth/sign-out") {
     await signOut(tokenFrom(req));
-    res.writeHead(key === "GET /logout" ? 302 : 200, { "set-cookie": clearCookie(), location: "/", "content-type": "application/json", "cache-control": "no-store" });
+    res.writeHead(key === "GET /logout" ? 302 : 200, { "set-cookie": [clearCookie(), "befikr_demo=; Path=/; SameSite=Lax; Max-Age=0"], location: "/", "content-type": "application/json", "cache-control": "no-store" });
     return res.end("{}");
   }
   if (!authEnabled) return send(res, 404, { error: "Sign-in isn't set up on this server (NEON_AUTH_BASE_URL)." });
@@ -450,7 +461,7 @@ async function authRoute(req, res, key) {
   res.writeHead(200, { "set-cookie": cookieFor(out.session, { keep: body.keep !== false, secure: secureCookies(req) }), "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
   res.end(JSON.stringify({ user: out.user }));
 }
-const AUTH_ROUTES = new Set(["GET /api/auth/me", "GET /logout", "POST /api/auth/sign-out", "POST /api/auth/sign-in", "POST /api/auth/sign-up"]);
+const AUTH_ROUTES = new Set(["GET /demo", "GET /api/auth/me", "GET /logout", "POST /api/auth/sign-out", "POST /api/auth/sign-in", "POST /api/auth/sign-up"]);
 const FAMILY_PAGES = new Set(["/family", "/report", "/ask", "/messages", "/medicines"]);
 
 const server = http.createServer(async (req, res) => {

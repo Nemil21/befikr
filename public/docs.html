@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Befikr Docs · Quickstart</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&family=Gochi+Hand&family=Noto+Sans+Gujarati:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/landing.css">
+  <link rel="stylesheet" href="/docs.css">
+  <link rel="stylesheet" href="/motion.css">
+  <script src="/motion.js"></script>
+</head>
+<body>
+  <header class="nav">
+    <div class="nav-left">
+      <a class="logo" href="/" aria-label="Befikr home">
+        <span class="word">bkfr</span>
+        <img class="heart" src="/assets/logo-heart.svg" alt="" width="11" height="11">
+        <img class="ekg" src="/assets/logo-ekg.svg" alt="" width="72" height="15">
+      </a>
+      <nav class="nav-links" aria-label="Main">
+        <a href="/">Home</a>
+        <a href="/#features">Features</a>
+        <a href="/docs" aria-current="page">Docs</a>
+        <a href="https://github.com/Nemil21/befikr/issues">Contact</a>
+      </nav>
+    </div>
+    <div class="nav-actions">
+      <a class="btn btn-outline" href="/login">Login</a>
+      <a class="btn btn-solid" href="/login?new">Sign Up</a>
+    </div>
+  </header>
+
+  <div class="docs">
+    <aside class="side" aria-label="Docs">
+      <label class="search"><img src="/assets/icon-search.svg" alt="" width="15" height="15">
+        <input id="search" type="search" placeholder="Search docs" aria-label="Search docs"><kbd>⌘K</kbd></label>
+      <nav id="sideNav">
+        <div class="group"><p class="group-title">GETTING STARTED</p>
+          <a href="/">Introduction</a>
+          <a href="#run" class="current" aria-current="page">Quickstart</a>
+          <a href="#run">Run with Docker</a>
+        </div>
+        <div class="group"><p class="group-title">USING BEFIKR</p>
+          <a href="#screens">Her screen</a>
+          <a href="#screens">Family dashboard</a>
+          <a href="#screens">Custom Q&amp;A</a>
+          <a href="#screens">Reports</a>
+          <a href="#safety">Safety rules</a>
+        </div>
+        <div class="group"><p class="group-title">LANGUAGES</p>
+          <a href="#language">Supported languages</a>
+          <a href="#language">Code-mixed speech</a>
+          <a href="#flow">Wispr Flow</a>
+        </div>
+        <div class="group"><p class="group-title">CHANNELS</p>
+          <a href="#reach">Email</a>
+          <a href="#reach">WhatsApp</a>
+          <a href="#reach">SMS</a>
+          <a href="#reach">Telegram</a>
+          <a href="https://github.com/Nemil21/befikr/tree/main/claude-plugin">Claude Code plugin</a>
+        </div>
+        <div class="group"><p class="group-title">REFERENCE</p>
+          <a href="https://github.com/Nemil21/befikr/blob/main/.env.example">Environment variables</a>
+          <a href="https://github.com/Nemil21/befikr#readme">API</a>
+        </div>
+      </nav>
+    </aside>
+
+    <main class="content">
+      <p class="crumb">DOCS / GETTING STARTED</p>
+      <div class="head">
+        <h1>Quickstart</h1>
+        <p class="lede">Get Befikr running, give your parent their one-button screen, and see the family dashboard update live, in about five minutes.</p>
+      </div>
+
+      <section id="run">
+        <h2><span class="step">1</span>Run Befikr</h2>
+        <p>Befikr ships as one container. No keys are needed to try it: it starts with nine days of a demo family’s history.</p>
+        <div class="code"><div class="code-head"><span>bash</span><button class="copy" type="button" aria-label="Copy"><img src="/assets/icon-copy.svg" alt="" width="14" height="14"></button></div>
+<pre><span class="c"># Clone and start</span>
+<span class="p">$</span> git clone https://github.com/Nemil21/befikr &amp;&amp; cd befikr
+<span class="p">$</span> docker compose up --build</pre></div>
+      </section>
+
+      <section id="screens">
+        <h2><span class="step">2</span>Open the two screens</h2>
+        <div class="table">
+          <div class="tr th"><span>PATH</span><span>WHO IT’S FOR</span></div>
+          <div class="tr"><a href="/parent">/parent</a><span>Her screen: one big button, in her language. Add it to her home screen.</span></div>
+          <div class="tr"><a href="/family">/family</a><span>Your dashboard. Updates live as she talks.</span></div>
+          <div class="tr"><a href="/report">/report</a><span>The latest 3-day report, ready to print or forward.</span></div>
+        </div>
+      </section>
+
+      <section id="language">
+        <h2><span class="step">3</span>Her language is detected, not chosen</h2>
+        <p>Befikr understands Gujarati, Hindi and English, including code-mixed sentences like “BP ki goli le li, but knee mein dard hai.” It answers in the language she spoke, aloud with the browser’s own voice, or with Sarvam’s Bulbul when <code>SARVAM_API_KEY</code> is set.</p>
+        <p id="flow">On her phone, <strong>Wispr Flow</strong> does the listening: tap the Flow button beside her text box, speak, and pause. Flow types what she said and Befikr sends it by itself.</p>
+        <div class="callout" id="safety"><img src="/assets/icon-info.svg" alt="" width="16" height="16">
+          <p>Safety never depends on the model. Red flags (chest pain, a fall, BP ≥ 180/120, sugar &lt; 70, a scam call) are checked by fixed, tested rules on every sentence, in every language.</p></div>
+      </section>
+
+      <section id="reach">
+        <h2><span class="step">4</span>Choose how Befikr reaches you</h2>
+        <p>Add any of these to your .env. Each family member picks, per channel, which of urgent alerts, needs-attention alerts and reports they get.</p>
+        <div class="code"><div class="code-head"><span>.env</span><button class="copy" type="button" aria-label="Copy"><img src="/assets/icon-copy.svg" alt="" width="14" height="14"></button></div>
+<pre><span class="c"># Optional channels</span>
+<span class="p">$</span> SARVAM_API_KEY=sk_…
+<span class="p">$</span> SMTP_URL=smtp://user:pass@host:587
+<span class="p">$</span> TWILIO_ACCOUNT_SID=AC…   <span class="c"># WhatsApp + SMS</span>
+<span class="p">$</span> TELEGRAM_BOT_TOKEN=123:ABC…</pre></div>
+      </section>
+
+      <div class="prevnext">
+        <a href="/"><span>PREVIOUS</span>← Introduction</a>
+        <a class="next" href="https://github.com/Nemil21/befikr/blob/main/.env.example"><span>NEXT</span>Connect WhatsApp →</a>
+      </div>
+    </main>
+
+    <aside class="toc" aria-label="On this page">
+      <p class="group-title">ON THIS PAGE</p>
+      <a href="#run" class="on">Run Befikr</a>
+      <a href="#screens">Open the two screens</a>
+      <a href="#language">Her language</a>
+      <a href="#reach">How Befikr reaches you</a>
+      <div class="toc-foot">
+        <a href="https://github.com/Nemil21/befikr/blob/main/public/docs.html">Edit this page ↗</a>
+        <span>Updated 30 Nov 2026</span>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    // Copy buttons: the commands without the prompts and comments.
+    for (const b of document.querySelectorAll(".copy")) b.addEventListener("click", () => {
+      const text = b.closest(".code").querySelector("pre").innerText.split("\n")
+        .filter((l) => l.startsWith("$")).map((l) => l.slice(2).replace(/\s+#.*$/, "")).join("\n");
+      navigator.clipboard?.writeText(text);
+    });
+    // Search filters the sidebar; ⌘K or Ctrl+K jumps to it.
+    const search = document.getElementById("search");
+    search.addEventListener("input", () => {
+      const q = search.value.trim().toLowerCase();
+      for (const a of document.querySelectorAll("#sideNav a")) a.hidden = Boolean(q) && !a.textContent.toLowerCase().includes(q);
+    });
+    addEventListener("keydown", (e) => { if ((e.metaKey || e.ctrlKey) && e.key === "k") { e.preventDefault(); search.focus(); } });
+    // The section in view is highlighted in "On this page".
+    const links = [...document.querySelectorAll(".toc > a")];
+    const seen = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) links.forEach((a) => a.classList.toggle("on", a.hash === `#${e.target.id}`));
+    }, { rootMargin: "-20% 0px -70% 0px" });
+    document.querySelectorAll(".content section").forEach((s) => seen.observe(s));
+  </script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+/* Docs, from the Figma frame "Docs" (22:1092). Navbar and buttons come from landing.css. */
+.docs { display: flex; gap: 56px; align-items: flex-start; padding: 40px 80px 96px; border-top: 1px solid var(--border); }
+
+.side { width: 240px; flex: none; display: flex; flex-direction: column; gap: 28px; position: sticky; top: 24px; }
+.search { display: flex; align-items: center; gap: 10px; padding: 11px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+.search:focus-within { border-color: var(--text); }
+.search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--text); font: 400 13px var(--font); }
+.search input::placeholder { color: var(--subtle); }
+.search kbd { font: 10px var(--font-mono); color: var(--muted); border: 1px solid var(--border); border-radius: 6px; padding: 2px 6px; }
+#sideNav { display: flex; flex-direction: column; gap: 28px; }
+.group { display: flex; flex-direction: column; gap: 6px; }
+.group-title { font: 10px var(--font-mono); letter-spacing: .4px; color: var(--muted); }
+.group a { padding: 7px 12px; border-radius: 8px; font-size: 14px; color: var(--muted); border-left: 2px solid transparent; }
+.group a:hover { color: var(--text); }
+.group a.current { background: var(--surface2); border-left-color: var(--accent); color: var(--text); font-weight: 500; }
+.group a[hidden] { display: none; }
+
+.content { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 28px; }
+.crumb { font: 11px var(--font-mono); letter-spacing: .44px; color: var(--muted); }
+.head { display: flex; flex-direction: column; gap: 14px; }
+.head h1 { font-weight: 500; font-size: 52px; line-height: 1.08; letter-spacing: -1.3px; }
+.lede { font-size: 18px; line-height: 1.5; color: var(--muted); }
+.content section { display: flex; flex-direction: column; gap: 14px; padding-top: 28px; border-top: 1px solid var(--border); scroll-margin-top: 24px; }
+.content h2 { display: flex; align-items: center; gap: 12px; font-weight: 500; font-size: 24px; letter-spacing: -.36px; }
+.step { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 999px; background: var(--surface2); border: 1px solid var(--border); font: 12px var(--font-mono); }
+.content section > p { font-size: 15px; line-height: 1.6; }
+.content code { font: 13px var(--font-mono); background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: 1px 6px; }
+
+.code { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+.code-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid var(--border); font: 11px var(--font-mono); color: var(--muted); }
+.copy { background: none; border: 0; padding: 4px; margin: -4px; border-radius: 6px; cursor: pointer; display: grid; }
+.code pre { margin: 0; padding: 16px; font: 14px/1.6 var(--font-mono); color: var(--text); overflow-x: auto; }
+.code .c { color: var(--muted); }
+.code .p { color: var(--accent); }
+
+.table { border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+.tr { display: flex; padding: 14px 16px; font-size: 14px; border-top: 1px solid var(--border); }
+.tr > :first-child { width: 200px; flex: none; font-family: var(--font-mono); color: var(--accent); }
+.tr.th { border-top: 0; background: var(--surface); padding: 10px 16px; font: 10px var(--font-mono); letter-spacing: .4px; color: var(--muted); }
+.tr.th > :first-child { color: var(--muted); }
+
+.callout { display: flex; gap: 12px; align-items: flex-start; padding: 16px; background: var(--surface2); border: 1px solid var(--border); border-radius: 14px; }
+.callout p { font-size: 14px; line-height: 1.55; }
+.callout img { margin-top: 2px; }
+
+.prevnext { display: flex; gap: 16px; padding-top: 12px; }
+.prevnext a { flex: 1 1 0; display: flex; flex-direction: column; gap: 6px; padding: 20px; border: 1px solid var(--border); border-radius: 14px; font-weight: 500; font-size: 16px; }
+.prevnext a:hover { border-color: color-mix(in srgb, var(--text) 30%, var(--border)); }
+.prevnext a.next { align-items: flex-end; }
+.prevnext span { font: 400 10px var(--font-mono); letter-spacing: .4px; color: var(--muted); }
+
+.toc { width: 200px; flex: none; display: flex; flex-direction: column; gap: 12px; position: sticky; top: 24px; }
+.toc > a { font-size: 13px; color: var(--muted); }
+.toc > a.on, .toc > a:hover { color: var(--text); }
+.toc-foot { display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 1px solid var(--border); }
+.toc-foot a { font-size: 12px; color: var(--muted); }
+.toc-foot span { font: 11px var(--font-mono); color: var(--subtle); }
+
+@media (max-width: 1100px) { .toc { display: none; } }
+@media (max-width: 800px) {
+  .docs { flex-direction: column; padding: 24px 16px 64px; gap: 32px; }
+  .side { width: 100%; position: static; }
+  .head h1 { font-size: 40px; }
+  .tr > :first-child { width: 110px; }
+}
