@@ -10,10 +10,13 @@ import { seed, VERSION } from "./src/seed.js";
 import { talk } from "./src/care.js";
 import { sweep, statusOf, stockDaysLeft, THRESHOLDS } from "./src/rules.js";
 import { generateReport, reportMarkdown } from "./src/report.js";
-import { aiEnabled, answerQuestion, translateForParent } from "./src/ai.js";
+import { aiEnabled } from "./src/ai.js";
 import { llmSummary, llmProblems } from "./src/llm/index.js";
+import { ask, openAlerts as openAlertsOf } from "./src/ask.js";
+import { PRESET_MESSAGES, sendToParent } from "./src/messages.js";
+import { botName, checkSecret, createLinkCode, onUpdate, startTelegram, telegramReady } from "./src/telegram.js";
 import { channelStatus, contactsOf, deliver, notifyAlerts, notifyReport, testMessage, CHANNELS, KINDS, VALID } from "./src/notify.js";
-import { id, DAY, ago, fmtDay, fmtTime, localDate, gujaratiToDevanagari } from "./src/util.js";
+import { DAY, ago, fmtDay, fmtTime, localDate, gujaratiToDevanagari } from "./src/util.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(here, "public");
@@ -30,10 +33,7 @@ function background(work) {
 
 // ---------- views ----------
 
-function openAlerts(now = Date.now()) {
-  return db.alerts.filter((a) => !a.acknowledged && now - a.ts < 7 * DAY).sort((a, b) =>
-    (a.level === "urgent" ? 0 : 1) - (b.level === "urgent" ? 0 : 1) || b.ts - a.ts);
-}
+const openAlerts = (now = Date.now()) => openAlertsOf(db, now);
 
 function nextReportAt() {
   const last = db.reports.at(-1);
@@ -102,37 +102,6 @@ function statusView() {
     nextReportIn: Math.max(0, Math.round((nextReportAt() - now) / 3600000)) + "h",
   };
 }
-
-function askContext() {
-  const r = db.reports.at(-1);
-  const lines = db.entries.slice(-30).map((e) => `- ${fmtDay(e.ts)} ${fmtTime(e.ts)}: ${e.english || e.text}`);
-  const alerts = openAlerts().map((a) => `- [${a.level}] ${a.title}: ${a.action}`);
-  return `Profile: ${JSON.stringify({ ...db.parent, people: db.parent.people.map((p) => `${p.name} (${p.relation})`) })}\n\nOpen alerts:\n${alerts.join("\n") || "none"}\n\nLatest report:\n${r ? reportMarkdown(db, r) : "none"}\n\nWhat she said (last 30):\n${lines.join("\n")}`;
-}
-
-function localAnswer(question) {
-  const q = question.toLowerCase();
-  const pick = (pred) => db.entries.filter(pred).slice(-6).map((e) => `- ${fmtDay(e.ts)} ${fmtTime(e.ts)}: ${e.english}`).join("\n");
-  const topic = [["bp", (e) => e.events.some((x) => x.kind === "bp" || x.medicineId === "amlodipine")],
-    ["pressure", (e) => e.events.some((x) => x.kind === "bp")],
-    ["sugar", (e) => e.events.some((x) => x.kind === "sugar" || x.medicineId === "metformin")],
-    ["medicine", (e) => e.events.some((x) => x.type === "medicine")], ["tablet", (e) => e.events.some((x) => x.type === "medicine")],
-    ["knee", (e) => e.events.some((x) => x.name === "knee pain")], ["pain", (e) => e.events.some((x) => x.type === "symptom")],
-    ["mood", (e) => e.events.some((x) => x.type === "mood")], ["lonely", (e) => e.events.some((x) => x.type === "mood")],
-    ["sleep", (e) => e.events.some((x) => x.type === "sleep")]].find(([k]) => q.includes(k));
-  const r = db.reports.at(-1);
-  const head = r ? `Latest report: ${r.narrative.headline}. ${r.narrative.summary}` : "";
-  return topic ? `${head}\n\nWhat she said about ${topic[0]}:\n${pick(topic[1]) || "nothing recently"}` : `${head}\n\n${reportMarkdown(db, r)}`;
-}
-
-// Quick messages the family can send without any AI: each has a ready
-// translation, so Mummy always hears them in her own language.
-export const PRESET_MESSAGES = [
-  { en: "I'm calling you in 5 minutes, Mummy. Please sit and rest.", gu: "મમ્મી, હું પાંચ મિનિટમાં ફોન કરું છું. બેસીને આરામ કરો.", hi: "मम्मी, मैं पाँच मिनट में फोन करता हूँ। बैठकर आराम कीजिए।" },
-  { en: "Please take your BP tablet now, Mummy.", gu: "મમ્મી, હમણાં BP ની ગોળી લઈ લો.", hi: "मम्मी, अभी BP की गोली ले लीजिए।" },
-  { en: "I'll call you tonight, Mummy.", gu: "મમ્મી, હું આજે રાત્રે ફોન કરીશ.", hi: "मम्मी, मैं आज रात फोन करूँगा।" },
-  { en: "Love you, Mummy. Take care of yourself.", gu: "મમ્મી, તમારું ધ્યાન રાખજો. ખૂબ પ્રેમ.", hi: "मम्मी, अपना ध्यान रखिए। बहुत प्यार।" },
-];
 
 // ---------- http plumbing ----------
 
@@ -239,10 +208,7 @@ const routes = {
     if (!text) return [400, { error: "empty message" }];
     // The sender is always one of her family, never whatever name a request claims.
     const member = db.parent.family.find((f) => f.name === body.from) || db.parent.family[0];
-    const m = { id: id("ms"), ts: Date.now(), from: member?.name || "Family", text, delivered: null };
-    const preset = PRESET_MESSAGES.find((x) => x.en === text);
-    m.textForParent = preset?.[db.parent.language] || (await translateForParent(text, db.parent.language));
-    db.messages.push(m);
+    const m = await sendToParent(db, text, member);
     store.save();
     return m;
   },
@@ -266,7 +232,20 @@ const routes = {
   "POST /api/ask": async (body) => {
     const question = String(body.question || "").trim().slice(0, 500);
     if (!question) return [400, { error: "ask a question" }];
-    return { answer: (await answerQuestion(db, question, askContext())) || localAnswer(question), by: aiEnabled() ? "claude" : "rules" };
+    // `conversation` lets a caller ask follow-ups ("and last week?").
+    const conversation = body.conversation ? `api:${String(body.conversation).slice(0, 64)}` : null;
+    const { answer, by } = await ask(db, question, { via: String(body.via || "api").slice(0, 20), conversation });
+    store.save();
+    return { answer, by };
+  },
+
+  // A one-time code that links a Telegram chat to the family member.
+  "POST /api/telegram/link": () => {
+    if (!telegramReady()) return [400, { error: "Set TELEGRAM_BOT_TOKEN first." }];
+    const { code, expiresAt } = createLinkCode(db, 0);
+    store.save();
+    const bot = botName();
+    return { code, expiresAt, bot, link: bot ? `https://t.me/${bot}?start=${code}` : null };
   },
 
   // Where Befikr reaches the family: addresses, and which kinds go to each channel.
@@ -311,9 +290,19 @@ const routes = {
   },
 };
 
+// Telegram's webhook: the secret is in the path and in Telegram's header.
+async function telegramWebhook(req, res, secret) {
+  if (!checkSecret(secret, req.headers["x-telegram-bot-api-secret-token"])) return send(res, 404, { error: "not found" });
+  const update = await readJson(req);
+  send(res, 200, {});
+  onUpdate(() => db, update, store.save);
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   const handler = routes[`${req.method} ${url.pathname}`];
+  const hook = !handler && req.method === "POST" && url.pathname.match(/^\/api\/telegram\/([\w-]{1,256})$/);
+  if (hook) return telegramWebhook(req, res, hook[1]).catch((err) => send(res, err instanceof BadRequest ? err.code : 500, { error: err.message }));
   if (!handler) return req.method === "GET" ? serveStatic(res, url.pathname) : send(res, 404, { error: "not found" });
   try {
     const body = req.method === "POST" ? await readJson(req) : {};
@@ -358,4 +347,7 @@ server.listen(PORT, () => {
   for (const problem of llmProblems()) console.log(`  ! AI setting ignored:   ${problem}`);
   const ready = Object.entries(channelStatus()).filter(([, c]) => c.ready).map(([, c]) => c.label);
   console.log(`  Family alerts by:       ${ready.length ? ready.join(", ") : "dashboard only (see .env.example to add email and messages)"}`);
+  startTelegram(() => db, store.save).then((mode) => {
+    if (mode) console.log(`  Telegram bot:           ${mode === "webhook" ? "answering through its webhook" : "listening for questions (polling)"}`);
+  });
 });

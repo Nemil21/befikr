@@ -87,6 +87,9 @@ async function twilio(to, body, from) {
 // Tests swap the transports out.
 export function _setTransports(next) { Object.assign(transports, next); }
 
+// The Telegram bot's replies go out the same way as alerts.
+export const sendTelegram = (chatId, text) => transports.telegram(String(chatId), { text });
+
 // ---------- delivery ----------
 
 // Sends one notification to every family member on every channel that wants

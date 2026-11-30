@@ -130,6 +130,7 @@ export async function writeReport(db, data) {
   return r && { narrative: r.data, by: author(r), model: r.model };
 }
 
+// Returns { text, by, model }, or null for the offline answer.
 export async function answerQuestion(db, question, context) {
   const r = await generateText({
     task: "answer",
@@ -138,7 +139,7 @@ export async function answerQuestion(db, question, context) {
     system: `You answer a family member's questions about their parent, ${db.parent.name} ("${db.parent.callName}"), using only Befikr's records below. Be brief and specific, quote dates and readings, and say plainly when the records don't cover something. You are not a doctor.\n\n${context}`,
     messages: [{ role: "user", content: question }],
   });
-  return r?.text || null;
+  return r && { text: r.text, by: author(r), model: r.model };
 }
 
 export async function translateForParent(text, lang) {

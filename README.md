@@ -45,7 +45,7 @@ Every three days the family gets a **report**: a headline, how she's doing, what
 | Email | Nothing with Docker Compose (the bundled Mailpit inbox), or any SMTP server | urgent, attention, reports |
 | WhatsApp | A Twilio account (the sandbox is free) | urgent, reports |
 | SMS | A Twilio number | urgent |
-| Telegram | A bot token from @BotFather | urgent, reports |
+| Telegram | A bot token from @BotFather | urgent, reports, and answers to questions about her (below) |
 | Family dashboard | Nothing | everything, live |
 | Claude Code | The plugin below | her status above your prompt, urgent alerts as toasts and desktop notifications, `/befikr` for the latest report, and tools so Claude can answer "how was her BP this week?" or send her a message she hears read aloud |
 
@@ -70,6 +70,21 @@ Everything else is optional and goes in a `.env` file (see `.env.example`):
 - `TWILIO_*` turns on WhatsApp and SMS, and `TELEGRAM_*` turns on Telegram.
 
 Without Docker: `npm install && npm start` (Node 20+). Email then needs `SMTP_URL`; until it's set, the dashboard still keeps every email for you to view. Tests: `npm test`.
+
+### Ask on Telegram
+
+With `TELEGRAM_BOT_TOKEN` set, the bot also answers. On the dashboard, under "How Befikr reaches you", press **Link** next to Telegram and send the code to the bot (`/start CODE`). Codes last ten minutes and work once. The bot tells a chat nothing about her until it is linked this way.
+
+Then ask in plain words: "How was her BP this week?", "When did the knee pain start?", "and last week?". Numbers and dates come from lookups over her records (readings, doses taken and missed, when a symptom was first and last mentioned), so the answer quotes dates and readings, and says so when her records don't cover something. With `ANTHROPIC_API_KEY` set, Claude writes the answer from those lookups. The dashboard, `/api/ask` and the Claude Code plugin use the same pipeline, and every question and answer is logged with who asked.
+
+| Command | What it does |
+|---|---|
+| `/status` | How she is today: alerts, when she last spoke, today's medicines |
+| `/report` | The latest report |
+| `/ack` | Mark the open urgent alerts as handled |
+| `/msg <text>` | Send her a message, read aloud on her screen |
+
+In a family group, the bot answers commands only (`/ask <question>` for questions). It long-polls Telegram by default, which works on a laptop; set `TELEGRAM_WEBHOOK_URL` to the server's public https address to use a webhook instead.
 
 ### Claude Code plugin
 
@@ -166,6 +181,8 @@ LLM_UNDERSTAND_PROVIDER=groq:llama-3.3-70b-versatile,anthropic   # Groq, then Cl
 | `src/reply.js` | Spoken replies in Gujarati, Hindi and English |
 | `src/report.js` | The three-day care report |
 | `src/notify.js` | Email, WhatsApp, SMS and Telegram to the family |
+| `src/ask.js` | Answers the family's questions from her records (dashboard, `/api/ask`, Claude Code, Telegram) |
+| `src/telegram.js` | The Telegram bot: linking a chat, commands and questions |
 | `src/seed.js` | Demo family: Hansaben in Ahmedabad, Rohan in Jersey City |
 | `public/` | Mummy's screen, the family dashboard and the report |
 | `claude-plugin/` | The Claude Code plugin |
