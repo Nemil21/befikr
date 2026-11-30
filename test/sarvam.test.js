@@ -70,6 +70,11 @@ test("keyterms are her medicines, people and doctor, within Sarvam's limits", ()
   assert.equal(new Set(k.map((x) => x.toLowerCase())).size, k.length);
 });
 
+test("a strange answer from Sarvam's voice is a fallback, not a crash", async () => {
+  mockFetch([200], { audios: "AAAA" });
+  assert.equal(await speak("સરસ.", "gu"), null);
+});
+
 test("her reply is spoken slowly by a Gujarati voice", async () => {
   mockFetch([200], { audios: [Buffer.from("mp3-bytes").toString("base64")] });
   const audio = await speak("સરસ, ગોળી લીધી.", "gu");

@@ -2,6 +2,7 @@
 // JSON API that the Claude Code plugin also uses. Built on node:http to keep
 // dependencies to three (Claude SDK, zod, nodemailer).
 import http from "node:http";
+import { createHash, timingSafeEqual } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -334,9 +335,27 @@ async function telegramWebhook(req, res, secret) {
   onUpdate(() => db, update, store.save);
 }
 
+// With BEFIKR_PASSWORD set, everything for the family (the dashboard, reports,
+// settings, messages to her, the Claude Code plugin's calls) needs it, through
+// the browser's own password prompt. Her screen and what it calls stay open,
+// since she can't type a password; the Telegram webhook has its own secret.
+const PASSWORD = process.env.BEFIKR_PASSWORD || "";
+const OPEN = /^(GET \/parent$|GET \/(styles\.css|common\.js|favicon\.svg|manifest\.webmanifest)$|(GET|POST) \/api\/parent\/|POST \/api\/talk$|POST \/api\/telegram\/(?!link$))/;
+const digest = (s) => createHash("sha256").update(s).digest();
+function familyAllowed(req, key) {
+  if (!PASSWORD || OPEN.test(key)) return true;
+  const [scheme, value = ""] = String(req.headers.authorization || "").split(" ");
+  const given = scheme === "Bearer" ? value : scheme === "Basic" ? Buffer.from(value, "base64").toString().split(":").slice(1).join(":") : "";
+  return timingSafeEqual(digest(given), digest(PASSWORD));
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   const key = `${req.method} ${url.pathname}`;
+  if (!familyAllowed(req, key)) {
+    res.writeHead(401, { "www-authenticate": 'Basic realm="Befikr family", charset="UTF-8"', "content-type": "text/plain; charset=utf-8" });
+    return res.end("The family password is needed (BEFIKR_PASSWORD).");
+  }
   const handler = routes[key];
   const hook = !handler && req.method === "POST" && url.pathname.match(/^\/api\/telegram\/([\w-]{1,256})$/);
   if (hook) return telegramWebhook(req, res, hook[1]).catch((err) => send(res, err instanceof BadRequest ? err.code : 500, { error: err.message }));
@@ -382,6 +401,8 @@ server.listen(PORT, () => {
   console.log(`  Understanding her:      ${ai.understand.length ? via(ai.understand) : "offline rules (set ANTHROPIC_API_KEY or LLM_PROVIDER, see .env.example)"}`);
   console.log(`  Reports and answers:    ${via(ai.report)} / ${via(ai.answer)}`);
   for (const problem of llmProblems()) console.log(`  ! AI setting ignored:   ${problem}`);
+  console.log(`  Family password:        ${PASSWORD ? "on (BEFIKR_PASSWORD)" : "off: keep this server on a private network, or set BEFIKR_PASSWORD"}`);
+  if (process.env.TELEGRAM_WEBHOOK_URL && !PASSWORD) console.warn("  ! TELEGRAM_WEBHOOK_URL makes this server public: set BEFIKR_PASSWORD so only the family can open the dashboard.");
   console.log(`  Her voice:              ${sarvamEnabled() ? "Sarvam (SARVAM_API_KEY set): listening, speaking and translating" : "the browser's own speech (set SARVAM_API_KEY for Sarvam)"}`);
   const ready = Object.entries(channelStatus()).filter(([, c]) => c.ready).map(([, c]) => c.label);
   console.log(`  Family alerts by:       ${ready.length ? ready.join(", ") : "dashboard only (see .env.example to add email and messages)"}`);

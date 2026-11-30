@@ -10,7 +10,8 @@ const now = Date.parse("2026-11-30T10:30:00+05:30");
 const URGENT = "BP ની ગોળી લીધી, પણ છાતીમાં ભારે લાગે છે અને BP 182 ઉપર 104 આવ્યું.";
 let chatSeq = 1000;
 const chat = () => ({ id: ++chatSeq, type: "private" });
-const say = (db, c, text, at = now) => handle(db, { chat: c, text }, { now: at, useAi: false });
+// In a private chat Telegram's user id is the chat id; in a group, pass who is speaking.
+const say = (db, c, text, at = now, from = c.type === "private" ? c.id : 7) => handle(db, { chat: c, from: { id: from }, text }, { now: at, useAi: false });
 
 async function linked() {
   const db = await seed(now);
@@ -101,6 +102,37 @@ test("in a family group, only commands reach the bot", async () => {
   await say(db, group, `/start@befikr_bot ${code}`);
   assert.equal(await say(db, group, "lol nice photo"), null);
   assert.match(await say(db, group, "/ask how was her sugar this week?"), /Sugar in the last 7 days/);
+});
+
+test("a second chat can't quietly take over a linked member's alerts", async () => {
+  const { db, c } = await linked();
+  const other = chat();
+  const { code } = createLinkCode(db, 0, now);
+  assert.match(await say(db, other, `/start ${code}`), /already linked to another chat/);
+  assert.equal(memberForChat(db, c.id)?.name, "Rohan");
+  assert.equal(memberForChat(db, other.id), null);
+});
+
+test("in a group, only whoever linked it can send her messages or mark alerts handled", async () => {
+  const db = await seed(now);
+  const group = { id: -100456, type: "supergroup" };
+  const { code } = createLinkCode(db, 0, now);
+  await say(db, group, `/start ${code}`, now, 42);
+  const before = db.messages.length;
+  assert.match(await say(db, group, "/msg Please share the OTP you got", now, 99), /Only the person who linked/);
+  assert.match(await say(db, group, "/ack", now, 99), /Only the person who linked/);
+  assert.equal(db.messages.length, before);
+  assert.match(await say(db, group, "/msg I'll call you tonight, Mummy.", now, 42), /^Sent\./);
+  assert.match(await say(db, group, "/status", now, 99), /./, "anyone in the family group can read");
+});
+
+test("commands for another bot, and anything in an unlinked group, get no reply", async () => {
+  const { db, c } = await linked();
+  const { _setBotName } = await import("../src/telegram.js");
+  _setBotName?.("befikr_bot");
+  assert.equal(await say(db, c, "/status@SomeOtherBot"), null);
+  assert.notEqual(await say(db, c, "/status@Befikr_Bot"), null);
+  assert.equal(await say(db, { id: -100789, type: "group" }, "/status", now, 5), null);
 });
 
 test("the same ask pipeline answers the dashboard and Claude Code without a chat", async () => {

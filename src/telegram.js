@@ -37,15 +37,21 @@ export function createLinkCode(db, member = 0, now = Date.now()) {
   return { code, expiresAt: now + CODE_MS };
 }
 
-function linkChat(db, chatId, code, now) {
+// `by` is the Telegram user who sent the code: in a group, only they can send
+// her messages or mark alerts handled. A member's existing chat is never
+// replaced silently, or their urgent alerts would quietly go elsewhere.
+function linkChat(db, chatId, code, by, now) {
   const i = (db.telegramCodes || []).findIndex((c) => c.code === code.toUpperCase() && c.expires > now);
   if (i < 0) return null;
   const [c] = db.telegramCodes.splice(i, 1);
   const member = db.parent.family[c.member];
   if (!member) return null;
+  const current = contactsOf(db, c.member).contacts.telegram;
+  if (current && current !== String(chatId)) return { member, taken: true };
   for (const f of db.parent.family) if (f.contacts?.telegram === String(chatId)) delete f.contacts.telegram;
   member.contacts = { ...member.contacts, telegram: String(chatId) };
-  return member;
+  db.telegramLinks = { ...db.telegramLinks, [chatId]: { by: String(by ?? ""), at: now } };
+  return { member };
 }
 
 export function memberForChat(db, chatId) {
@@ -114,17 +120,23 @@ export async function handle(db, msg, { now = Date.now(), useAi = true } = {}) {
   const text = String(msg?.text || "").trim();
   if (!chatId || !text) return null;
   const group = msg.chat.type !== "private";
-  const [, cmd, arg = ""] = text.match(/^\/(\w+)(?:@\w+)?\s*([\s\S]*)$/) || [];
+  const [, cmd, to, arg = ""] = text.match(/^\/(\w+)(?:@(\w+))?\s*([\s\S]*)$/) || [];
   if (group && !cmd) return null; // in a family group, only commands are for the bot
+  if (to && botName() && to.toLowerCase() !== botName().toLowerCase()) return null; // "/status@SomeOtherBot"
 
   if (cmd === "start" && arg.trim()) {
     if (tooMany(chatId, now)) return "Too many wrong codes. Wait ten minutes and get a new code from the dashboard.";
-    const member = linkChat(db, chatId, arg.trim(), now);
-    if (!member) { tries.get(chatId).push(now); return "That code didn't work. Codes last ten minutes and work once; get a new one from the dashboard."; }
-    return `Linked. ${help(db, member)}`;
+    const linked = linkChat(db, chatId, arg.trim(), msg.from?.id, now);
+    if (!linked) { tries.get(chatId).push(now); return "That code didn't work. Codes last ten minutes and work once; get a new one from the dashboard."; }
+    if (linked.taken) return `${linked.member.name}'s Telegram is already linked to another chat. To move it here, clear Telegram under "How Befikr reaches you" on the dashboard and save, then send a new code.`;
+    return `Linked. ${help(db, linked.member)}`;
   }
   const member = memberForChat(db, chatId);
-  if (!member) return NOT_LINKED;
+  if (!member) return group ? null : NOT_LINKED;
+  // In a group anyone can read; only whoever linked it can act in her family's name.
+  if (group && (cmd === "msg" || cmd === "ack") && String(msg.from?.id ?? "") !== db.telegramLinks?.[chatId]?.by) {
+    return `Only the person who linked this group can use /${cmd} here. Message me directly to do it.`;
+  }
 
   switch (cmd) {
     case "start": case "help": return help(db, member);
@@ -176,6 +188,7 @@ async function call(method, body, timeout = 15000) {
 
 let username = env.TELEGRAM_BOT_USERNAME || null;
 export const botName = () => username;
+export const _setBotName = (name) => { username = name; };
 
 // Long polling for local runs (Telegram can't reach localhost); a webhook when
 // TELEGRAM_WEBHOOK_URL gives this server's public https address.

@@ -100,7 +100,7 @@ export async function speak(text, lang, voice = {}) {
       output_audio_codec: "mp3",
     }),
   });
-  const audio = out?.audios?.join("");
+  const audio = Array.isArray(out?.audios) ? out.audios.join("") : "";
   return audio ? Buffer.from(audio, "base64") : null;
 }
 
@@ -137,7 +137,7 @@ export function queueVoice(text, lang, voice) {
   if (!voices.has(key)) {
     const audio = speak(text, lang, voice);
     voices.set(key, audio);
-    audio.then((buf) => { if (!buf) voices.delete(key); });
+    audio.then((buf) => { if (!buf) voices.delete(key); }, () => voices.delete(key));
     if (voices.size > MAX_VOICES) voices.delete(voices.keys().next().value);
   }
   return `/api/parent/voice?k=${key}`;

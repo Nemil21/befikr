@@ -15,6 +15,6 @@ This plugin brings that into Claude Code, for the son or daughter who lives far 
 /plugin install befikr --marketplace Nemil21/befikr
 ```
 
-Answer `y` to add the marketplace and press Enter for the user scope. The install then asks for the **Befikr server URL**; keep `http://localhost:3000` if you run Befikr on the same machine.
+Answer `y` to add the marketplace and press Enter for the user scope. The install then asks for the **Befikr server URL**; keep `http://localhost:3000` if you run Befikr on the same machine. If the server sets `BEFIKR_PASSWORD`, enter it as the **Family password** (kept in secure storage).
 
 Start the Befikr server first (`docker compose up` in the repository root). If it isn't running, the status line says it can't reach the server and the tools answer the same.

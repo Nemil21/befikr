@@ -48,6 +48,8 @@ services:
       - TELEGRAM_WEBHOOK_SECRET=${TELEGRAM_WEBHOOK_SECRET:-}
       # Links in emails and messages point here.
       - BEFIKR_PUBLIC_URL=${BEFIKR_PUBLIC_URL:-http://localhost:3000}
+      # A password for the family's side (see .env.example). Her screen stays open.
+      - BEFIKR_PASSWORD=${BEFIKR_PASSWORD:-}
     volumes:
       - befikr-data:/data
     depends_on:

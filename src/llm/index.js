@@ -47,8 +47,10 @@ export function chain(task) {
 }
 
 // LLM_<TASK>_* settings belong to the first provider of that task's own list;
-// LLM_API_KEY and LLM_BASE_URL belong to the main provider (the first in LLM_PROVIDER)
-// wherever it appears; a provider's usual key variable (GROQ_API_KEY…) always works.
+// LLM_API_KEY, LLM_BASE_URL and LLM_MODEL belong to the main provider (the first
+// in LLM_PROVIDER) wherever it appears. A key only ever goes with a base URL from
+// the same place: a provider's usual key (GROQ_API_KEY…) only to its own preset
+// URL, so a leftover LLM_BASE_URL can't send it somewhere else.
 function resolve(task, entry, first, own) {
   const [name, ...rest] = entry.split(":"); // "groq:llama-3.3-70b-versatile", "ollama:qwen3:8b"
   const preset = PRESETS[name];
@@ -57,16 +59,21 @@ function resolve(task, entry, first, own) {
   const tier = TIER[task];
   const main = name === entries(env("LLM_PROVIDER"))[0]?.split(":")[0];
   const mine = (suffix) => (first && own ? env(`LLM_${T}_${suffix}`) : "");
+  const shared = (suffix) => (main ? env(`LLM_${suffix}`) : "");
   const model = rest.join(":") || (first ? env(`LLM_${T}_MODEL`) : "")
-    || (first && main && task !== "embed" ? env("LLM_MODEL") : "")
+    || (task !== "embed" ? shared("MODEL") : "")
     || (name === "anthropic" && LEGACY_MODEL[tier] ? env(LEGACY_MODEL[tier]) : "")
     || preset.models?.[tier] || "";
-  const explicitKey = mine("API_KEY") || (main ? env("LLM_API_KEY") : "");
-  const apiKey = explicitKey || preset.key?.map(env).find(Boolean) || "";
-  const baseURL = mine("BASE_URL") || (main ? env("LLM_BASE_URL") : "") || preset.baseURL || "";
+  let baseURL = preset.baseURL || "";
+  let explicitKey = mine("API_KEY") || shared("API_KEY");
+  let usualKey = preset.key?.map(env).find(Boolean) || "";
+  if (mine("BASE_URL")) [baseURL, explicitKey, usualKey] = [mine("BASE_URL"), mine("API_KEY"), ""];
+  else if (shared("BASE_URL")) [baseURL, explicitKey, usualKey] = [shared("BASE_URL"), shared("API_KEY"), ""];
+  const apiKey = explicitKey || usualKey;
+  const ownURL = baseURL !== (preset.baseURL || "");
   const json = env(`LLM_${T}_JSON_MODE`) || env("LLM_JSON_MODE") || preset.json;
   const why = !model ? `no model (set LLM_${T}_MODEL${task === "embed" ? "" : " or LLM_MODEL"})`
-    : !apiKey && !preset.noKey ? `no API key (${preset.key?.[0] || "LLM_API_KEY"})`
+    : !apiKey && !preset.noKey ? (ownURL ? "a custom base URL needs its own key (LLM_API_KEY or LLM_<TASK>_API_KEY)" : `no API key (${preset.key?.[0] || "LLM_API_KEY"})`)
     : !baseURL && !preset.adapter ? "no base URL (LLM_BASE_URL)" : "";
   return { name, model, apiKey, explicitKey: Boolean(explicitKey), baseURL, json, preset, why, ready: !why };
 }

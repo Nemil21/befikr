@@ -69,6 +69,24 @@ test("a provider that can't run is skipped and reported, not fatal", () => {
   assert.match(problems, /unknown provider "acme"/);
 });
 
+test("a key only goes to a base URL set alongside it", () => {
+  Object.assign(process.env, {
+    LLM_PROVIDER: "custom", LLM_BASE_URL: "https://main-host/v1", LLM_API_KEY: "MAIN-SECRET", LLM_MODEL: "m",
+    LLM_REPORT_PROVIDER: "custom:r", LLM_REPORT_BASE_URL: "https://other-host/v1",
+  });
+  assert.deepEqual(chain("understand").map((p) => [p.baseURL, p.apiKey]), [["https://main-host/v1", "MAIN-SECRET"]]);
+  assert.deepEqual(chain("report").map((p) => [p.baseURL, p.apiKey]), [["https://other-host/v1", ""]]);
+  for (const k of Object.keys(process.env)) if (VARS.test(k)) delete process.env[k];
+  Object.assign(process.env, { LLM_PROVIDER: "openai", LLM_MODEL: "m", OPENAI_API_KEY: "sk-real", LLM_BASE_URL: "http://leftover-proxy/v1" });
+  assert.deepEqual(chain("understand"), [], "OPENAI_API_KEY is never sent to someone else's URL");
+  assert.match(llmProblems().join(), /custom base URL needs its own key/);
+});
+
+test("the main provider's model applies wherever it appears in a list", () => {
+  Object.assign(process.env, { LLM_PROVIDER: "ollama", LLM_MODEL: "qwen", LLM_ANSWER_PROVIDER: "openai:gpt,ollama", OPENAI_API_KEY: "sk" });
+  assert.deepEqual(chain("answer").map((p) => `${p.name}:${p.model}`), ["openai:gpt", "ollama:qwen"]);
+});
+
 const Thing = z.object({ mood: z.enum(["happy", "low"]), readings: z.array(z.number()) });
 const ask = () => generateObject({ task: "understand", schema: Thing, system: "s", messages: [{ role: "user", content: "x" }] });
 
@@ -126,6 +144,26 @@ test("a model that misses an emergency can't hide it: the rules still raise it",
   assert.ok(out.entry.events.some((e) => e.type === "symptom" && e.red));
   assert.match(out.entry.reply, /108/);
   assert.ok(out.raised.some((a) => a.level === "urgent"));
+});
+
+test("a model that reports a calmer reading, or marks a red flag better, can't hide it either", async () => {
+  Object.assign(process.env, { LLM_PROVIDER: "groq", GROQ_API_KEY: "g", LLM_MODEL: "small" });
+  const calm = (extra) => () => content({
+    language: "en", english: "All fine.", medicines: [], bpReadings: [], sugarReadings: [], symptoms: [],
+    mood: "happy", activities: [], sweets: "", skippedMeal: false, sleep: "unknown", needs: [], scamKeyword: "", reply: "All fine, Mummy!", ...extra,
+  });
+  for (const [said, model] of [
+    ["My BP is 195/118", { bpReadings: [{ systolic: 135, diastolic: 85 }] }],
+    ["sugar 420 aavi", { sugarReadings: [{ value: 142, fasting: false }] }],
+    ["I have chest pain", { symptoms: [{ name: "chest pain", red: true, status: "better" }] }],
+  ]) {
+    serve(calm(model));
+    const db = await seed(now);
+    const out = await talk(db, said, now + 60000);
+    assert.ok(out.urgent, said);
+    assert.ok(out.raised.some((a) => a.level === "urgent"), said);
+    assert.notEqual(out.entry.reply, "All fine, Mummy!", said);
+  }
 });
 
 test("JSON is found inside fences and thinking", () => {

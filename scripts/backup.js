@@ -1,6 +1,6 @@
 // A dated copy of the care log, safe to take while Befikr is running:
 //   npm run backup                       (data/backups/befikr-YYYY-MM-DD-HHMM.db)
-//   docker compose exec app npm run backup
+//   docker compose exec befikr npm run backup   (into the befikr-data volume, at /data/backups)
 import path from "node:path";
 import * as store from "../src/store.js";
 

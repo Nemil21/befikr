@@ -85,7 +85,7 @@ Then ask in plain words: "How was her BP this week?", "When did the knee pain st
 | `/ack` | Mark the open urgent alerts as handled |
 | `/msg <text>` | Send her a message, read aloud on her screen |
 
-In a family group, the bot answers commands only (`/ask <question>` for questions). It long-polls Telegram by default, which works on a laptop; set `TELEGRAM_WEBHOOK_URL` to the server's public https address to use a webhook instead.
+In a family group, the bot answers commands only (`/ask <question>` for questions); anyone in the group can read, but only the person who linked it can `/msg` or `/ack`. A member's linked chat is never replaced silently: to move it, clear Telegram on the dashboard first. The bot long-polls Telegram by default, which works on a laptop with nothing exposed. `TELEGRAM_WEBHOOK_URL` (the server's public https address) switches to a webhook; that puts the server on the internet, so set `BEFIKR_PASSWORD` too.
 
 ### Claude Code plugin
 
@@ -175,7 +175,7 @@ In SQLite (`data/befikr.db`; `/data` in Docker), through Node's built-in `node:s
 - **Every care event has its own row** in `events` (type, medicine, BP, sugar, symptom, time), so questions like "her BP since October" are a query: `store.events({ type: "vital", kind: "bp", from })`.
 - **Rows carry a family key** (`BEFIKR_FAMILY`), ready for more than one family per server.
 - **Older data moves over by itself.** A `data/befikr.json` from an earlier version is imported on first start and kept as `befikr.json.imported`.
-- **Backups:** `npm run backup` (or `docker compose exec app npm run backup`) writes a consistent, dated copy to `data/backups/` while Befikr keeps running.
+- **Backups:** `npm run backup` writes a consistent, dated copy to `data/backups/` while Befikr keeps running. In Docker, `docker compose exec befikr npm run backup` writes it to `/data/backups` in the `befikr-data` volume; `docker compose cp befikr:/data/backups ./backups` copies it out.
 
 ## What it depends on
 
@@ -187,7 +187,7 @@ In SQLite (`data/befikr.db`; `/data` in Docker), through Node's built-in `node:s
 ## Limits, stated plainly
 
 - **Not a medical device.** It records what she says and tells her family; it can miss things, and it always tells her to call 108 herself.
-- **No login yet.** Run it on a private network or behind a password. Set `BEFIKR_DEMO=0` to turn off the demo reset.
+- **One family password, no accounts.** `BEFIKR_PASSWORD` puts the dashboard, reports, settings, messages to her and the Claude Code plugin's calls behind the browser's password prompt (the plugin takes it as a setting). Her screen and what it calls stay open, because she can't type a password, so anyone who can reach the server can talk as her or see messages waiting for her: keep it on a private network, or behind your own login, until her device has its own key. Set `BEFIKR_DEMO=0` to turn off the demo reset.
 - **The family profile is set in code** (`src/seed.js`): her name, language, medicines and doctor. A setup screen for the family is next.
 - **Her consent** must be hers, under India's DPDP Act 2023: a spoken consent step in her language, and a way to keep something private, come before launch.
 - **Numbers said as words** ("એકસો એંશી") aren't read yet; Chrome and Sarvam usually write digits.
