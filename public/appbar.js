@@ -12,7 +12,7 @@ const TABS = [
 ];
 const DOT = { green: "dot8-ok.svg", amber: "dot8-warn.svg", red: "dot8-danger.svg" };
 
-export const logo = `<a class="logo" href="/family" aria-label="Befikr home"><span class="word">bkfr</span>
+export const logo = `<a class="logo" href="/" aria-label="Befikr home"><span class="word">bkfr</span>
   <img class="heart" src="/assets/logo-heart.svg" alt=""><img class="ekg" src="/assets/logo-ekg.svg" alt=""></a>`;
 
 // `s` is /api/state; without it the parent chip waits for the next call.
