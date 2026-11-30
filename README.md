@@ -6,6 +6,14 @@ Befikr (बेफ़िक्र, "free of worry") is a voice-first care consult
 
 Built for **India Runs on Voice** (Scaler × Wispr Flow), Round 2. Theme: **Healthcare access** (also fits Everyday access for all).
 
+**Live:** https://befikr.m9vgrwpajnfmy.ap-south-1.cs.amazonlightsail.com
+- Her screen: [`/parent`](https://befikr.m9vgrwpajnfmy.ap-south-1.cs.amazonlightsail.com/parent), no login (add `?demo` for tap-to-say sample sentences).
+- The family side: [`/login`](https://befikr.m9vgrwpajnfmy.ap-south-1.cs.amazonlightsail.com/login?new). Make an account with any email (Neon Auth), then you land on the dashboard.
+
+### Speaking with Wispr Flow
+
+On her phone, Wispr Flow does the listening. Install Flow (on iPhone it's a keyboard, on Android a floating bubble), open `/parent`, and tap the **Flow** button beside the text box. That opens the box with the keyboard up. Speak with Flow, pause, and Befikr sends it by itself, replies aloud in her language, and marks the entry "Wispr Flow" on the family dashboard. The family side works the same way: Flow types into the Ask and Messages boxes on any device. The big talk button still works with the browser's own speech, or Sarvam when `SARVAM_API_KEY` is set.
+
 ## The problem
 
 Millions of Indian parents in their 60s and 70s live on their own while their children work in another city or another country. The children call when they can and worry the rest of the time: did she take her BP tablet, is the knee pain getting worse, why did she sound low yesterday? The parents won't fill in health apps. Most of those apps are in English, they need typing, and they ask for numbers in forms.
