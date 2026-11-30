@@ -9,6 +9,13 @@
       "title": "Befikr server URL",
       "description": "Where your family's Befikr server runs, e.g. http://localhost:3000",
       "default": "http://localhost:3000"
+    },
+    "familyPassword": {
+      "type": "string",
+      "title": "Family password",
+      "description": "Only if your Befikr server sets BEFIKR_PASSWORD",
+      "default": "",
+      "sensitive": true
     }
   },
   "author": {

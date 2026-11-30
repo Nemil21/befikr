@@ -33,7 +33,41 @@ function voices() {
   });
 }
 
-export async function speak(text, lang) {
+// Server voices (Sarvam) play through one audio element, unlocked on her
+// first press: some phones only play sound a tap has started.
+const player = typeof Audio === "undefined" ? null : new Audio();
+const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YQAAAAA=";
+let unlocked = false;
+let finish = null;
+
+export function unlockAudio() {
+  if (!player || unlocked) return;
+  unlocked = true;
+  player.src = SILENCE;
+  player.play().catch(() => {});
+}
+
+function playVoice(url) {
+  return new Promise((resolve, reject) => {
+    finish = resolve;
+    player.onended = () => resolve();
+    player.onerror = () => reject(new Error("voice"));
+    player.src = url;
+    player.play().catch(reject);
+  });
+}
+
+// Stop talking at once: she has pressed the button to speak.
+export function hush() {
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  player?.pause();
+  finish?.();
+}
+
+export async function speak(text, lang, audio) {
+  if (audio && player) {
+    try { return await playVoice(audio); } catch {}
+  }
   if (!("speechSynthesis" in window) || !text) return;
   const all = await voices();
   const find = (loc) => all.find((v) => v.lang === loc) || all.find((v) => v.lang?.startsWith(loc.slice(0, 2)));

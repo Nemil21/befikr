@@ -25,6 +25,8 @@ export function profile(now) {
     family: [{
       name: "Rohan", nameLocal: { gu: "રોહન", hi: "रोहन" }, relation: "son", city: "Jersey City, NJ",
       // example.com never delivers anywhere; Docker Compose's Mailpit inbox catches it.
+      // A 555 number is fictional: it gives the demo's "call Rohan" button somewhere to go.
+      phone: "+12015550123",
       contacts: { email: "rohan@example.com" },
     }],
     people: [
@@ -37,10 +39,10 @@ export function profile(now) {
     medicines: [
       { id: "amlodipine", name: "Amlodipine 5 mg", purpose: "BP", times: ["morning"],
         stock: { count: 9, asOf: now - 4 * DAY },
-        aliases: ["amlodipine", "amlo", "bp ni goli", "bp ki goli", "bp ki dawai", "bp ni dava", "bp ni dawa", "bp ki dawa", "bp ki dava", "bp ની દવા", "bp ની ગોળી", "bpની ગોળી", "બીપી ની ગોળી", "બીપીની ગોળી", "પ્રેશર ની ગોળી", "bp की गोली", "बीपी की गोली", "pressure ni goli"] },
+        aliases: ["amlodipine", "amlo", "bp ni goli", "bp ki goli", "bp ki dawai", "bp ni dava", "bp ni dawa", "bp ki dawa", "bp ki dava", "bp ની દવા", "bp ની ગોળી", "bpની ગોળી", "બીપી ની ગોળી", "બીપીની ગોળી", "પ્રેશર ની ગોળી", "bp की गोली", "बीपी की गोली", "pressure ni goli", "bp tablet", "bp medicine", "blood pressure tablet", "blood pressure medicine", "pressure tablet"] },
       { id: "metformin", name: "Metformin 500 mg", purpose: "sugar", times: ["morning", "night"],
         stock: { count: 40, asOf: now - 3 * DAY },
-        aliases: ["metformin", "glycomet", "sugar ni goli", "sugar ki goli", "sugar ni dava", "sugar ki dawa", "sugar ki dawai", "સુગર ની દવા", "शुगर की दवा", "સુગર ની ગોળી", "સુગરની ગોળી", "શુગર ની ગોળી", "ડાયાબિટીસ ની ગોળી", "शुगर की गोली", "सुगर की गोली"] },
+        aliases: ["metformin", "glycomet", "sugar ni goli", "sugar ki goli", "sugar ni dava", "sugar ki dawa", "sugar ki dawai", "સુગર ની દવા", "शुगर की दवा", "સુગર ની ગોળી", "સુગરની ગોળી", "શુગર ની ગોળી", "ડાયાબિટીસ ની ગોળી", "शुगर की गोली", "सुगर की गोली", "sugar tablet", "sugar medicine", "diabetes tablet", "diabetes medicine"] },
       { id: "atorvastatin", name: "Atorvastatin 10 mg", purpose: "cholesterol", times: ["night"],
         stock: { count: 20, asOf: now - 2 * DAY },
         aliases: ["atorvastatin", "atorva", "cholesterol", "કોલેસ્ટ્રોલ", "कोलेस्ट्रॉल"] },

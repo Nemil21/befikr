@@ -5,59 +5,128 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Befikr Report</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;600;700&family=Noto+Sans+Gujarati:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap">
-<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/app.css">
 </head>
-<body>
-<div class="report">
-  <div class="row spread noprint">
-    <a class="brandmark" href="/family" id="brand">Befikr</a>
-    <div class="row">
-      <button class="btn ghost small" onclick="window.print()">Print / PDF</button>
-    </div>
+<body class="app">
+<main class="screen">
+  <header class="appbar" id="appbar"></header>
+  <div class="report-body">
+    <nav class="past" aria-label="Reports">
+      <p class="label">Reports · every 3 days</p>
+      <div id="past"></div>
+    </nav>
+    <article class="doc" id="doc"><p class="muted">Loading…</p></article>
   </div>
-  <article id="doc"><p class="muted">Loading…</p></article>
-</div>
+</main>
+
 <script type="module">
-import { api, esc, LOGO } from "/common.js";
-document.getElementById("brand").insertAdjacentHTML("afterbegin", LOGO);
-const id = new URLSearchParams(location.search).get("id") || "";
-const r = await api(`/api/reports/get?id=${encodeURIComponent(id)}`);
-const n = r.narrative, d = r.data, p = r.parent;
-const label = { green: "All good", amber: "Needs attention", red: "Urgent" }[r.status];
-const list = (xs) => xs.map((x) => `<li>${esc(x)}</li>`).join("");
-document.title = `Befikr · ${p.callName} · ${d.period.to}`;
-document.getElementById("doc").innerHTML = `
-  <p class="small muted" style="margin-top:24px">Care report for ${esc(p.name)} (${esc(p.callName)}), ${esc(p.city)} · ${esc(d.period.from)} to ${esc(d.period.to)}${r.by === "claude" ? " · written with Claude" : ""}</p>
-  <span class="pill ${r.status}"><span class="dot"></span>${label}</span>
-  <h1>${esc(n.headline)}</h1>
-  <p class="lead">${esc(n.summary)}</p>
+import { api, esc } from "/common.js";
+import { appBar } from "/appbar.js";
+const $ = (id) => document.getElementById(id);
 
-  ${n.attention.length ? `<h2>Needs your attention</h2><ol>${n.attention.map((a) => `<li><strong>${esc(a.title)}.</strong> ${esc(a.why)}<br><span class="muted">What to do:</span> ${esc(a.action)}</li>`).join("")}</ol>` : ""}
+const TZ = "Asia/Kolkata";
+const fmt = (ts, o) => new Intl.DateTimeFormat("en-IN", { timeZone: TZ, ...o }).format(new Date(ts));
+const DOT = { green: "dot8-ok.svg", amber: "dot8-warn.svg", red: "dot8-danger.svg" };
+const STATUS = { green: "Green", amber: "Amber", red: "Red" };
 
-  <h2>What she's been up to</h2>
-  <p>${esc(n.upTo)}</p>
+// "27–30 Nov", or "28 Nov–1 Dec" across months.
+function range(from, to, month = "short") {
+  if (!from || !to) return fmt(to || from, { day: "numeric", month });
+  const sameMonth = fmt(from, { month: "short" }) === fmt(to, { month: "short" });
+  return sameMonth ? `${fmt(from, { day: "numeric" })}–${fmt(to, { day: "numeric", month })}` : `${fmt(from, { day: "numeric", month })}–${fmt(to, { day: "numeric", month })}`;
+}
+function pastLine(r) {
+  const n = r.attention.length;
+  if (r.status === "green" || !n) return `${STATUS[r.status]} · all steady`;
+  if (r.status === "red") return `Red · ${r.attention[0].toLowerCase()}`;
+  return `Amber · ${n} to act on`;
+}
 
-  ${n.talkAbout.length ? `<h2>Talk about on your next call</h2><ul>${list(n.talkAbout)}</ul>` : ""}
+// Up to four readings as bars, labelled by weekday; values past `warn` in amber.
+function bars(points, { max, warn }) {
+  if (!points.length) return `<p class="empty">None said this period.</p>`;
+  return points.slice(-4).map((p) => {
+    const h = Math.max(8, Math.min(110, Math.round((p.v / max) * 110)));
+    const hot = warn(p.v);
+    return `<div class="bar-col"><b class="${hot ? "warn" : ""}">${esc(p.v)}</b>
+      <div class="track"><div class="fill ${hot ? "warn" : ""}" style="height:${h}px"></div></div>
+      <span>${esc(p.day)}</span></div>`;
+  }).join("");
+}
+const weekday = (when) => String(when).split(/[\s,]/)[0].toUpperCase().slice(0, 3);
 
-  <h2>Medicines</h2>
-  <table>
-    <tr><th>Medicine</th><th>Taken</th><th>Missed</th><th>Not mentioned</th><th>Tablets left</th></tr>
-    ${d.medicines.map((m) => `<tr><td>${esc(m.name)}<div class="small faint">${esc(m.purpose)}</div></td><td>${m.confirmedTaken} of ${m.expectedDoses}</td>
-      <td>${m.confirmedMissed}</td><td>${m.notMentioned}</td><td>${m.stockDaysLeft === null ? "–" : `${m.stockDaysLeft} days`}</td></tr>`).join("")}
-  </table>
+const [s, r] = await Promise.all([
+  api("/api/state"),
+  api(`/api/reports/get?id=${encodeURIComponent(new URLSearchParams(location.search).get("id") || "")}`).catch(() => null),
+]);
+$("appbar").innerHTML = appBar("report", s);
+$("past").innerHTML = s.reports.map((x) => `<a href="/report?id=${x.id}"${r && x.id === r.id ? ' aria-current="page"' : ""}>
+    <img src="/assets/${DOT[x.status]}" alt="${STATUS[x.status]}">
+    <span><b>${esc(range(x.from, x.to))}</b><span>${esc(pastLine(x))}</span></span></a>`).join("")
+  || `<p class="fine">No reports yet.</p>`;
 
-  <h2>Readings</h2>
-  <p>${d.bp.readings.length ? `BP: ${d.bp.readings.map((b) => `<strong>${esc(b.value)}</strong> <span class="small faint">${esc(b.when)}</span>`).join(", ")}. Average ${esc(d.bp.average)}${d.bp.previousAverage ? ` (previous period ${esc(d.bp.previousAverage)})` : ""}.` : "No BP readings this period."}</p>
-  <p>${d.sugar.readings.length ? `Sugar: ${d.sugar.readings.map((s) => `<strong>${s.value}</strong> <span class="small faint">${esc(s.when)}${s.fasting ? ", fasting" : ""}</span>`).join(", ")}.` : "No sugar readings this period."}</p>
-
-  ${n.askDoctor.length ? `<h2>Questions for ${esc(p.doctor.name)}</h2><ul>${list(n.askDoctor)}</ul>` : ""}
-
-  <h2>In her words</h2>
-  ${d.inHerWords.slice(-5).reverse().map((q) => `<div class="quote"><div class="gu">“${esc(q.said)}”</div><div class="small muted">${esc(q.english || "")} · ${esc(q.when)}</div></div>`).join("")}
-
-  <p class="small muted" style="margin-top:36px">Befikr records what ${esc(p.callName)} says; it is not a medical device. Numbers come from her own words, so anything "not mentioned" is unknown, not missed.</p>`;
+if (!r) {
+  $("doc").innerHTML = `<h1>No report yet</h1><p class="muted">The first one comes after three days of her talking to Befikr.</p>
+    <div><button class="btn solid" id="write">Write one now</button></div>`;
+  $("write").onclick = async () => { const n = await api("/api/reports/generate", {}); location.href = `/report?id=${n.id}`; };
+} else {
+  const n = r.narrative, d = r.data, p = r.parent;
+  const reader = p.family[0]?.name || "the family";
+  document.title = `Befikr · ${p.callName} · ${range(r.from, r.to)}`;
+  const bp = d.bp.readings.map((b) => ({ v: Number(String(b.value).split("/")[0]), day: weekday(b.when) }));
+  const fasting = d.sugar.readings.filter((x) => x.fasting);
+  const sugar = (fasting.length ? fasting : d.sugar.readings).map((x) => ({ v: x.value, day: weekday(x.when) }));
+  const by = r.by === "claude" ? "Written with Claude" : r.by && r.by !== "rules" ? `Written with ${r.model || r.by}` : "Written from Befikr's rules";
+  $("doc").innerHTML = `
+    <div class="bar">
+      <p class="label">Report · ${esc(range(r.from, r.to, "long"))} · for ${esc(reader)}</p>
+      <div class="row acts">
+        <button class="btn" id="pdf">Download PDF</button>
+        <button class="btn solid" id="send">Send to family</button>
+      </div>
+    </div>
+    <p class="note noprint" id="sendMsg" hidden></p>
+    <h1>${esc(n.headline)}</h1>
+    <section>
+      <p class="label">How she’s doing</p>
+      <p>${esc(n.summary)}</p>
+      <p>${esc(n.upTo)}</p>
+    </section>
+    ${n.attention.length ? `<section>
+      <p class="label">Needs your attention</p>
+      ${n.attention.map((a, i) => `<div class="numbered"><span class="n">${i + 1}</span>
+        <div><b>${esc(a.title)}</b><span>${esc(a.why)} ${esc(a.action)}</span></div></div>`).join("")}
+    </section>` : ""}
+    <section>
+      <p class="label">Readings</p>
+      <div class="readings">
+        <div class="chart"><div class="head">Blood pressure (systolic)<span>mmHg</span></div>
+          <div class="bars">${bars(bp, { max: 170, warn: (v) => v >= 140 })}</div></div>
+        <div class="chart"><div class="head">${fasting.length ? "Blood sugar (fasting)" : "Blood sugar"}<span>mg/dL</span></div>
+          <div class="bars">${bars(sugar, { max: 250, warn: (v) => v >= (fasting.length ? 130 : 180) || v < 70 })}</div></div>
+        <div class="chart"><div class="head">Heart rate (resting)<span>bpm</span></div>
+          <div class="bars"><p class="empty">No watch connected</p></div></div>
+      </div>
+    </section>
+    ${n.talkAbout.length || n.askDoctor.length ? `<div class="duo">
+      ${n.talkAbout.length ? `<div class="call"><h2>Talk about on your next call</h2>${n.talkAbout.map((t) => `<p>${esc(t)}</p>`).join("")}</div>` : ""}
+      ${n.askDoctor.length ? `<div class="doctor"><h2>Questions for ${esc(p.doctor.name)}</h2>${n.askDoctor.map((t) => `<p>${esc(t)}</p>`).join("")}</div>` : ""}
+    </div>` : ""}
+    <p class="fine">${esc(by)}. Befikr records what ${esc(p.callName)} says; it is not a medical device. Numbers come from her own words, so anything not mentioned is unknown, not missed.</p>`;
+  $("pdf").onclick = () => window.print();
+  $("send").onclick = async (e) => {
+    e.target.disabled = true;
+    const msg = $("sendMsg");
+    msg.hidden = false;
+    try {
+      const { sends } = await api("/api/reports/send", { id: r.id });
+      const sent = sends.filter((x) => x.status === "sent").map((x) => x.channel);
+      msg.textContent = sent.length ? `Sent by ${sent.join(", ")}.` : "Nothing was sent: add an email or a messaging app under “How Befikr reaches you” on the dashboard.";
+    } catch (err) { msg.textContent = err.message; }
+    e.target.disabled = false;
+  };
+}
 </script>
 </body>
 </html>

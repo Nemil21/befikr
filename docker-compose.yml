@@ -6,12 +6,47 @@ services:
     init: true
     ports:
       - "3000:3000"
+    # Every setting below is optional: with none of them, Befikr runs fully
+    # offline. Values come from your shell or a .env file (see .env.example).
     environment:
       # Claude understands free-form speech and writes the reports. Without a
       # key Befikr runs fully offline on its rule engine.
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
       - BEFIKR_MODEL=${BEFIKR_MODEL:-claude-opus-5-5}
       - BEFIKR_FAST_MODEL=${BEFIKR_FAST_MODEL:-claude-haiku-5-5}
+      # Or any other provider (see "Any AI provider" in the README). For a model
+      # on this machine, such as Ollama: LLM_BASE_URL=http://host.docker.internal:11434/v1.
+      - LLM_PROVIDER=${LLM_PROVIDER:-}
+      - LLM_API_KEY=${LLM_API_KEY:-}
+      - LLM_MODEL=${LLM_MODEL:-}
+      - LLM_BASE_URL=${LLM_BASE_URL:-}
+      - LLM_JSON_MODE=${LLM_JSON_MODE:-}
+      - LLM_UNDERSTAND_PROVIDER=${LLM_UNDERSTAND_PROVIDER:-}
+      - LLM_UNDERSTAND_MODEL=${LLM_UNDERSTAND_MODEL:-}
+      - LLM_REPORT_PROVIDER=${LLM_REPORT_PROVIDER:-}
+      - LLM_REPORT_MODEL=${LLM_REPORT_MODEL:-}
+      - LLM_ANSWER_PROVIDER=${LLM_ANSWER_PROVIDER:-}
+      - LLM_ANSWER_MODEL=${LLM_ANSWER_MODEL:-}
+      - LLM_TRANSLATE_PROVIDER=${LLM_TRANSLATE_PROVIDER:-}
+      - LLM_TRANSLATE_MODEL=${LLM_TRANSLATE_MODEL:-}
+      - LLM_EMBED_PROVIDER=${LLM_EMBED_PROVIDER:-}
+      - LLM_EMBED_MODEL=${LLM_EMBED_MODEL:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - NVIDIA_API_KEY=${NVIDIA_API_KEY:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - TOGETHER_API_KEY=${TOGETHER_API_KEY:-}
+      - FIREWORKS_API_KEY=${FIREWORKS_API_KEY:-}
+      # Sarvam AI hears her and speaks back in Indian languages, in any browser.
+      # Without a key the browser's own speech is used.
+      - SARVAM_API_KEY=${SARVAM_API_KEY:-}
+      - SARVAM_STT_MODEL=${SARVAM_STT_MODEL:-saaras:v4}
+      - SARVAM_STT_MODE=${SARVAM_STT_MODE:-transcribe}
+      - SARVAM_TTS_MODEL=${SARVAM_TTS_MODEL:-bulbul:v4-flash}
+      - SARVAM_TTS_SPEAKER=${SARVAM_TTS_SPEAKER:-}
+      - SARVAM_TTS_PACE=${SARVAM_TTS_PACE:-0.85}
+      - SARVAM_TTS_LOUDNESS=${SARVAM_TTS_LOUDNESS:-1.4}
       # Email goes to the bundled Mailpit inbox (http://localhost:8025) unless
       # you point SMTP_URL at a real mail server.
       - SMTP_URL=${SMTP_URL:-smtp://mailpit:1025}
@@ -26,8 +61,13 @@ services:
       - FAMILY_SMS=${FAMILY_SMS:-}
       - TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-}
       - TELEGRAM_CHAT_ID=${TELEGRAM_CHAT_ID:-}
+      - TELEGRAM_BOT_USERNAME=${TELEGRAM_BOT_USERNAME:-}
+      - TELEGRAM_WEBHOOK_URL=${TELEGRAM_WEBHOOK_URL:-}
+      - TELEGRAM_WEBHOOK_SECRET=${TELEGRAM_WEBHOOK_SECRET:-}
       # Links in emails and messages point here.
       - BEFIKR_PUBLIC_URL=${BEFIKR_PUBLIC_URL:-http://localhost:3000}
+      # A password for the family's side (see .env.example). Her screen stays open.
+      - BEFIKR_PASSWORD=${BEFIKR_PASSWORD:-}
     volumes:
       - befikr-data:/data
     depends_on:

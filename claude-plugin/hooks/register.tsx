@@ -20,11 +20,13 @@ function statusLine(s: BefikrStatus): string {
 }
 
 let base = 'http://localhost:3000'
+let password = ''
 
 async function call($: EngineInterface, path: string, body?: unknown): Promise<string> {
-  const res = await $.http.fetch(`${base}${path}`, body === undefined ? undefined : {
+  const auth: Record<string, string> = password ? { authorization: `Bearer ${password}` } : {}
+  const res = await $.http.fetch(`${base}${path}`, body === undefined ? { headers: auth } : {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', ...auth },
     body: JSON.stringify(body),
   })
   if (!res.ok) throw new Error(`Befikr answered ${res.status}`)
@@ -75,6 +77,7 @@ async function hide($: EngineInterface) {
 
 export const register: Register = (on, options) => {
   base = String((options as { serverUrl?: string }).serverUrl || base).replace(/\/+$/, '')
+  password = String((options as { familyPassword?: string }).familyPassword || '')
 
   on('session.start', async ($, e, next) => {
     await $.command.register({

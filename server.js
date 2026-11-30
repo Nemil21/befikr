@@ -2,6 +2,7 @@
 // JSON API that the Claude Code plugin also uses. Built on node:http to keep
 // dependencies to three (Claude SDK, zod, nodemailer).
 import http from "node:http";
+import { createHash, timingSafeEqual } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,9 +11,14 @@ import { seed, VERSION } from "./src/seed.js";
 import { talk } from "./src/care.js";
 import { sweep, statusOf, stockDaysLeft, THRESHOLDS } from "./src/rules.js";
 import { generateReport, reportMarkdown } from "./src/report.js";
-import { aiEnabled, answerQuestion, translateForParent } from "./src/ai.js";
+import { aiEnabled } from "./src/ai.js";
+import { llmSummary, llmProblems } from "./src/llm/index.js";
+import { ask, openAlerts as openAlertsOf } from "./src/ask.js";
+import { PRESET_MESSAGES, sendToParent } from "./src/messages.js";
+import { botName, checkSecret, createLinkCode, onUpdate, startTelegram, telegramReady } from "./src/telegram.js";
 import { channelStatus, contactsOf, deliver, notifyAlerts, notifyReport, testMessage, CHANNELS, KINDS, VALID } from "./src/notify.js";
-import { id, DAY, ago, fmtDay, fmtTime, localDate, gujaratiToDevanagari } from "./src/util.js";
+import { sarvamEnabled, transcribe, keytermsFor, queueVoice, voiceFor } from "./src/sarvam.js";
+import { DAY, ago, fmtDay, fmtTime, localDate, localParts, gujaratiToDevanagari } from "./src/util.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(here, "public");
@@ -29,10 +35,7 @@ function background(work) {
 
 // ---------- views ----------
 
-function openAlerts(now = Date.now()) {
-  return db.alerts.filter((a) => !a.acknowledged && now - a.ts < 7 * DAY).sort((a, b) =>
-    (a.level === "urgent" ? 0 : 1) - (b.level === "urgent" ? 0 : 1) || b.ts - a.ts);
-}
+const openAlerts = (now = Date.now()) => openAlertsOf(db, now);
 
 function nextReportAt() {
   const last = db.reports.at(-1);
@@ -55,23 +58,48 @@ function series(kind, days = 10, now = Date.now()) {
     e.events.filter((x) => x.kind === kind).map((x) => ({ ts: e.ts, ...x })));
 }
 
+// Each medicine's doses over the last 7 days, slot by slot: what she said
+// (taken or missed), nothing said, or not due yet. Never assumed taken.
+const DUE_HOUR = { morning: 9, afternoon: 14, night: 21 };
+function weekDoses(now = Date.now()) {
+  const days = [];
+  for (let i = 6; i >= 0; i--) days.push({ date: localDate(now - i * DAY), ts: now - i * DAY });
+  const said = new Map();
+  for (const e of db.entries.filter((e) => now - e.ts < 8 * DAY)) {
+    for (const x of e.events) if (x.type === "medicine") said.set(`${x.medicineId}:${localDate(e.ts)}:${x.slot}`, x.status);
+  }
+  const hour = localParts(now).hour;
+  return {
+    days: days.map((d) => d.ts),
+    medicines: db.parent.medicines.map((m) => ({
+      id: m.id,
+      days: days.map((d, i) => m.times.map((slot) => said.get(`${m.id}:${d.date}:${slot}`)
+        || (i === 6 && hour < DUE_HOUR[slot] ? "due" : "none"))),
+    })),
+  };
+}
+
 function publicState() {
   const now = Date.now();
   const last = db.entries.at(-1);
   return {
     now,
     aiEnabled: aiEnabled(),
+    ai: llmSummary(),
     parent: db.parent,
     status: statusOf(db, now),
     lastSpokeAt: last?.ts || null,
     lastSpokeAgo: last ? ago(last.ts, now) : null,
     alerts: openAlerts(now),
     today: todaySnapshot(now),
-    bp: series("bp"),
+    bp: series("bp", 14),
     sugar: series("sugar"),
-    stock: db.parent.medicines.map((m) => ({ name: m.name, daysLeft: stockDaysLeft(m, now) })),
+    stock: db.parent.medicines.map((m) => ({ name: m.name, purpose: m.purpose, daysLeft: stockDaysLeft(m, now),
+      left: m.stock ? Math.max(0, m.stock.count - Math.floor(Math.max(0, now - m.stock.asOf) / DAY) * m.times.length) : null })),
+    doses: weekDoses(now),
     entries: db.entries.slice(-40).reverse(),
-    reports: db.reports.map((r) => ({ id: r.id, ts: r.ts, status: r.status, headline: r.narrative.headline })).reverse(),
+    reports: db.reports.map((r) => ({ id: r.id, ts: r.ts, from: r.from, to: r.to, status: r.status, headline: r.narrative.headline,
+      attention: r.narrative.attention.map((a) => a.title) })).reverse(),
     nextReportAt: nextReportAt(),
     messages: db.messages.slice(-10).reverse(),
     thresholds: THRESHOLDS,
@@ -101,36 +129,37 @@ function statusView() {
   };
 }
 
-function askContext() {
-  const r = db.reports.at(-1);
-  const lines = db.entries.slice(-30).map((e) => `- ${fmtDay(e.ts)} ${fmtTime(e.ts)}: ${e.english || e.text}`);
-  const alerts = openAlerts().map((a) => `- [${a.level}] ${a.title}: ${a.action}`);
-  return `Profile: ${JSON.stringify({ ...db.parent, people: db.parent.people.map((p) => `${p.name} (${p.relation})`) })}\n\nOpen alerts:\n${alerts.join("\n") || "none"}\n\nLatest report:\n${r ? reportMarkdown(db, r) : "none"}\n\nWhat she said (last 30):\n${lines.join("\n")}`;
+// A family message as her screen shows and reads it: in her language when it
+// was translated, with who sent it. Only the newest few get a server voice.
+function forParent(m, voice = true) {
+  const lang = db.parent.language;
+  const said = m.textForParent || m.text;
+  const speakLang = m.textForParent ? lang : "en";
+  const i = db.parent.family.findIndex((f) => f.name === m.from);
+  const fromLocal = db.parent.family[i]?.nameLocal?.[lang] || m.from;
+  const from = db.parent.family[i]?.nameLocal?.[speakLang] || m.from;
+  const line = speakLang === "gu" ? `${from} નો સંદેશ છે: ${said}` : speakLang === "hi" ? `${from} का संदेश है: ${said}` : `A message from ${m.from}: ${said}`;
+  return {
+    ...m, said, fromLocal, member: i, line,
+    speak: { text: speakLang === "gu" ? gujaratiToDevanagari(line) : line, lang: speakLang, audio: voice ? queueVoice(line, speakLang, db.parent.voice) : null },
+  };
 }
 
-function localAnswer(question) {
-  const q = question.toLowerCase();
-  const pick = (pred) => db.entries.filter(pred).slice(-6).map((e) => `- ${fmtDay(e.ts)} ${fmtTime(e.ts)}: ${e.english}`).join("\n");
-  const topic = [["bp", (e) => e.events.some((x) => x.kind === "bp" || x.medicineId === "amlodipine")],
-    ["pressure", (e) => e.events.some((x) => x.kind === "bp")],
-    ["sugar", (e) => e.events.some((x) => x.kind === "sugar" || x.medicineId === "metformin")],
-    ["medicine", (e) => e.events.some((x) => x.type === "medicine")], ["tablet", (e) => e.events.some((x) => x.type === "medicine")],
-    ["knee", (e) => e.events.some((x) => x.name === "knee pain")], ["pain", (e) => e.events.some((x) => x.type === "symptom")],
-    ["mood", (e) => e.events.some((x) => x.type === "mood")], ["lonely", (e) => e.events.some((x) => x.type === "mood")],
-    ["sleep", (e) => e.events.some((x) => x.type === "sleep")]].find(([k]) => q.includes(k));
-  const r = db.reports.at(-1);
-  const head = r ? `Latest report: ${r.narrative.headline}. ${r.narrative.summary}` : "";
-  return topic ? `${head}\n\nWhat she said about ${topic[0]}:\n${pick(topic[1]) || "nothing recently"}` : `${head}\n\n${reportMarkdown(db, r)}`;
+// What she said, understood and answered: the same path for typed text and her voice.
+async function hear(text, extra = {}) {
+  const { entry, raised, urgent } = await talk(db, text, Date.now());
+  Object.assign(entry, extra);
+  store.save();
+  if (raised.length) background(notifyAlerts(db, raised));
+  return {
+    entry,
+    reply: entry.reply,
+    speak: { text: entry.lang === "gu" ? gujaratiToDevanagari(entry.reply) : entry.reply, lang: entry.lang, audio: queueVoice(entry.reply, entry.lang, db.parent.voice) },
+    alerts: raised,
+    urgent,
+    status: statusOf(db),
+  };
 }
-
-// Quick messages the family can send without any AI: each has a ready
-// translation, so Mummy always hears them in her own language.
-export const PRESET_MESSAGES = [
-  { en: "I'm calling you in 5 minutes, Mummy. Please sit and rest.", gu: "મમ્મી, હું પાંચ મિનિટમાં ફોન કરું છું. બેસીને આરામ કરો.", hi: "मम्मी, मैं पाँच मिनट में फोन करता हूँ। बैठकर आराम कीजिए।" },
-  { en: "Please take your BP tablet now, Mummy.", gu: "મમ્મી, હમણાં BP ની ગોળી લઈ લો.", hi: "मम्मी, अभी BP की गोली ले लीजिए।" },
-  { en: "I'll call you tonight, Mummy.", gu: "મમ્મી, હું આજે રાત્રે ફોન કરીશ.", hi: "मम्मी, मैं आज रात फोन करूँगा।" },
-  { en: "Love you, Mummy. Take care of yourself.", gu: "મમ્મી, તમારું ધ્યાન રાખજો. ખૂબ પ્રેમ.", hi: "मम्मी, अपना ध्यान रखिए। बहुत प्यार।" },
-];
 
 // ---------- http plumbing ----------
 
@@ -146,6 +175,21 @@ function send(res, code, body, type = "application/json; charset=utf-8") {
 
 class BadRequest extends Error {
   constructor(code, message) { super(message); this.code = code; }
+}
+
+// Her voice clip as the browser recorded it. Like JSON, an audio body can't
+// come from a cross-site form without the browser asking first.
+async function readAudio(req) {
+  const mime = String(req.headers["content-type"] || "");
+  if (!mime.startsWith("audio/")) throw new BadRequest(415, "Send audio.");
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 5_000_000) throw new BadRequest(413, "That's too long.");
+    chunks.push(chunk);
+  }
+  return { audio: Buffer.concat(chunks), mime };
 }
 
 // JSON only: a cross-site form can't send it without the browser asking first.
@@ -166,7 +210,7 @@ async function readJson(req) {
 }
 
 function serveStatic(res, urlPath) {
-  const pages = { "/": "index.html", "/parent": "parent.html", "/family": "family.html", "/report": "report.html" };
+  const pages = { "/": "index.html", "/parent": "parent.html", "/family": "family.html", "/report": "report.html", "/ask": "ask.html", "/messages": "messages.html", "/medicines": "medicines.html" };
   const rel = pages[urlPath] || urlPath.replace(/^\/+/, "");
   const file = path.join(PUBLIC, path.normalize(rel));
   if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, { error: "not found" });
@@ -179,29 +223,35 @@ const routes = {
     if (q.get("from") === "claude-code") db.meta.claudeCodeSeenAt = Date.now();
     return statusView();
   },
-  // What the parent's screen needs: her name, her language, and her son's name.
+  // What the parent's screen needs: her name, her language, her son's name,
+  // and whether the server listens (Sarvam) or the browser does.
   "GET /api/parent/me": () => {
     const p = db.parent;
     const lang = p.language;
     const son = p.family[0];
-    return { lang, name: p.nameLocal?.[lang] || p.name, family: son ? son.nameLocal?.[lang] || son.name : null };
+    const call = son?.phone || son?.contacts?.sms || son?.contacts?.whatsapp || null;
+    const meds = Object.fromEntries(p.medicines.map((m) => [m.id, m.purpose]));
+    return { lang, name: p.nameLocal?.[lang] || p.name, family: son ? son.nameLocal?.[lang] || son.name : null, call, meds, voice: sarvamEnabled() };
   },
   "GET /api/presets": () => ({ messages: PRESET_MESSAGES.map((x) => x.en) }),
 
   "POST /api/talk": async (body) => {
     const text = String(body.text || "").trim().slice(0, 2000);
     if (!text) return [400, { error: "Say something first." }];
-    const { entry, raised, urgent } = await talk(db, text, Date.now());
-    store.save();
-    if (raised.length) background(notifyAlerts(db, raised));
-    return {
-      entry,
-      reply: entry.reply,
-      speak: { text: entry.lang === "gu" ? gujaratiToDevanagari(entry.reply) : entry.reply, lang: entry.lang },
-      alerts: raised,
-      urgent,
-      status: statusOf(db),
-    };
+    return hear(text);
+  },
+  // Her voice, heard by Sarvam in whichever language she speaks, then the same path as typed text.
+  "POST /api/parent/audio": async ({ audio, mime }) => {
+    if (!sarvamEnabled()) return [503, { error: "Listening on the server is off." }];
+    const heard = await transcribe(audio, mime, { keyterms: keytermsFor(db.parent) });
+    if (!heard) return [502, { error: "Couldn't hear that right now." }];
+    if (!heard.text) return { heard: "" };
+    const out = await hear(heard.text.slice(0, 2000), { heardBy: "sarvam", heardLanguage: heard.languageCode });
+    return { ...out, heard: heard.text, heardLanguage: heard.languageCode };
+  },
+  "GET /api/parent/voice": async (_, q) => {
+    const audio = await voiceFor(q.get("k"));
+    return audio ? { raw: audio, type: "audio/mpeg" } : [404, { error: "not found" }];
   },
 
   "POST /api/alerts/ack": (body) => {
@@ -232,15 +282,21 @@ const routes = {
     return r;
   },
 
+  // The report page's "Send to family": the same email and messages a new report gets.
+  "POST /api/reports/send": async (body) => {
+    const r = db.reports.find((x) => x.id === body.id) || db.reports.at(-1);
+    if (!r) return [404, { error: "no report yet" }];
+    const note = await notifyReport(db, r);
+    store.save();
+    return { sends: note?.sends || [] };
+  },
+
   "POST /api/messages": async (body) => {
     const text = String(body.text || "").trim().slice(0, 500);
     if (!text) return [400, { error: "empty message" }];
     // The sender is always one of her family, never whatever name a request claims.
     const member = db.parent.family.find((f) => f.name === body.from) || db.parent.family[0];
-    const m = { id: id("ms"), ts: Date.now(), from: member?.name || "Family", text, delivered: null };
-    const preset = PRESET_MESSAGES.find((x) => x.en === text);
-    m.textForParent = preset?.[db.parent.language] || (await translateForParent(text, db.parent.language));
-    db.messages.push(m);
+    const m = await sendToParent(db, text, member);
     store.save();
     return m;
   },
@@ -250,21 +306,30 @@ const routes = {
     const now = Date.now();
     for (const m of pending) m.delivered = now;
     if (pending.length) store.save();
-    const lang = db.parent.language;
-    const messages = pending.map((m) => {
-      const said = m.textForParent || m.text;
-      const speakLang = m.textForParent ? lang : "en";
-      const from = db.parent.family.find((f) => f.name === m.from)?.nameLocal?.[speakLang] || m.from;
-      const line = speakLang === "gu" ? `${from} નો સંદેશ છે: ${said}` : speakLang === "hi" ? `${from} का संदेश है: ${said}` : `A message from ${m.from}: ${said}`;
-      return { ...m, line, speak: { text: speakLang === "gu" ? gujaratiToDevanagari(line) : line, lang: speakLang } };
-    });
-    return { messages };
+    return { messages: pending.map((m) => forParent(m)) };
   },
+  // Her Messages tab: the latest family messages, newest first.
+  "GET /api/parent/messages": () => ({
+    messages: db.messages.slice(-20).reverse().map((m, i) => forParent(m, i < 5)),
+  }),
 
   "POST /api/ask": async (body) => {
     const question = String(body.question || "").trim().slice(0, 500);
     if (!question) return [400, { error: "ask a question" }];
-    return { answer: (await answerQuestion(db, question, askContext())) || localAnswer(question), by: aiEnabled() ? "claude" : "rules" };
+    // `conversation` lets a caller ask follow-ups ("and last week?").
+    const conversation = body.conversation ? `api:${String(body.conversation).slice(0, 64)}` : null;
+    const { answer, by, used } = await ask(db, question, { via: String(body.via || "api").slice(0, 20), conversation });
+    store.save();
+    return { answer, by, used };
+  },
+
+  // A one-time code that links a Telegram chat to the family member.
+  "POST /api/telegram/link": () => {
+    if (!telegramReady()) return [400, { error: "Set TELEGRAM_BOT_TOKEN first." }];
+    const { code, expiresAt } = createLinkCode(db, 0);
+    store.save();
+    const bot = botName();
+    return { code, expiresAt, bot, link: bot ? `https://t.me/${bot}?start=${code}` : null };
   },
 
   // Where Befikr reaches the family: addresses, and which kinds go to each channel.
@@ -309,12 +374,41 @@ const routes = {
   },
 };
 
+// Telegram's webhook: the secret is in the path and in Telegram's header.
+async function telegramWebhook(req, res, secret) {
+  if (!checkSecret(secret, req.headers["x-telegram-bot-api-secret-token"])) return send(res, 404, { error: "not found" });
+  const update = await readJson(req);
+  send(res, 200, {});
+  onUpdate(() => db, update, store.save);
+}
+
+// With BEFIKR_PASSWORD set, everything for the family (the dashboard, reports,
+// settings, messages to her, the Claude Code plugin's calls) needs it, through
+// the browser's own password prompt. Her screen and what it calls stay open,
+// since she can't type a password; the Telegram webhook has its own secret.
+const PASSWORD = process.env.BEFIKR_PASSWORD || "";
+const OPEN = /^(GET \/parent$|GET \/(styles\.css|theme\.css|common\.js|favicon\.svg|manifest\.webmanifest|assets\/[\w.-]+)$|(GET|POST) \/api\/parent\/|POST \/api\/talk$|POST \/api\/telegram\/(?!link$))/;
+const digest = (s) => createHash("sha256").update(s).digest();
+function familyAllowed(req, key) {
+  if (!PASSWORD || OPEN.test(key)) return true;
+  const [scheme, value = ""] = String(req.headers.authorization || "").split(" ");
+  const given = scheme === "Bearer" ? value : scheme === "Basic" ? Buffer.from(value, "base64").toString().split(":").slice(1).join(":") : "";
+  return timingSafeEqual(digest(given), digest(PASSWORD));
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
-  const handler = routes[`${req.method} ${url.pathname}`];
+  const key = `${req.method} ${url.pathname}`;
+  if (!familyAllowed(req, key)) {
+    res.writeHead(401, { "www-authenticate": 'Basic realm="Befikr family", charset="UTF-8"', "content-type": "text/plain; charset=utf-8" });
+    return res.end("The family password is needed (BEFIKR_PASSWORD).");
+  }
+  const handler = routes[key];
+  const hook = !handler && req.method === "POST" && url.pathname.match(/^\/api\/telegram\/([\w-]{1,256})$/);
+  if (hook) return telegramWebhook(req, res, hook[1]).catch((err) => send(res, err instanceof BadRequest ? err.code : 500, { error: err.message }));
   if (!handler) return req.method === "GET" ? serveStatic(res, url.pathname) : send(res, 404, { error: "not found" });
   try {
-    const body = req.method === "POST" ? await readJson(req) : {};
+    const body = req.method !== "POST" ? {} : key === "POST /api/parent/audio" ? await readAudio(req) : await readJson(req);
     const out = await handler(body, url.searchParams);
     if (Array.isArray(out)) return send(res, out[0], out[1]);
     if (typeof out === "string") return send(res, 200, out, "text/markdown; charset=utf-8");
@@ -339,7 +433,7 @@ setInterval(async () => {
 // Save before stopping, so `docker compose down` never loses the last few seconds.
 for (const signal of ["SIGTERM", "SIGINT"]) {
   process.on(signal, () => {
-    store.flush();
+    store.close();
     server.close();
     process.exit(0);
   });
@@ -349,7 +443,17 @@ server.listen(PORT, () => {
   console.log(`Befikr is running on http://localhost:${PORT}`);
   console.log(`  Parent's voice screen:  http://localhost:${PORT}/parent`);
   console.log(`  Family dashboard:       http://localhost:${PORT}/family`);
-  console.log(`  Understanding engine:   ${aiEnabled() ? "Claude (ANTHROPIC_API_KEY set)" : "offline rules (set ANTHROPIC_API_KEY to use Claude)"}`);
+  const ai = llmSummary();
+  const via = (list) => (list.length ? `${list.join(", then ")}, then offline rules` : "offline rules");
+  console.log(`  Understanding her:      ${ai.understand.length ? via(ai.understand) : "offline rules (set ANTHROPIC_API_KEY or LLM_PROVIDER, see .env.example)"}`);
+  console.log(`  Reports and answers:    ${via(ai.report)} / ${via(ai.answer)}`);
+  for (const problem of llmProblems()) console.log(`  ! AI setting ignored:   ${problem}`);
+  console.log(`  Family password:        ${PASSWORD ? "on (BEFIKR_PASSWORD)" : "off: keep this server on a private network, or set BEFIKR_PASSWORD"}`);
+  if (process.env.TELEGRAM_WEBHOOK_URL && !PASSWORD) console.warn("  ! TELEGRAM_WEBHOOK_URL makes this server public: set BEFIKR_PASSWORD so only the family can open the dashboard.");
+  console.log(`  Her voice:              ${sarvamEnabled() ? "Sarvam (SARVAM_API_KEY set): listening, speaking and translating" : "the browser's own speech (set SARVAM_API_KEY for Sarvam)"}`);
   const ready = Object.entries(channelStatus()).filter(([, c]) => c.ready).map(([, c]) => c.label);
   console.log(`  Family alerts by:       ${ready.length ? ready.join(", ") : "dashboard only (see .env.example to add email and messages)"}`);
+  startTelegram(() => db, store.save).then((mode) => {
+    if (mode) console.log(`  Telegram bot:           ${mode === "webhook" ? "answering through its webhook" : "listening for questions (polling)"}`);
+  });
 });

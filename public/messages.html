@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Befikr · Messages</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/screens.css">
+</head>
+<body>
+<div class="screen">
+  <div id="bar"></div>
+  <div class="page-head">
+    <div>
+      <p class="eyebrow" id="eyebrow">Messages</p>
+      <h1 class="page-title">Write in any language. She hears it read aloud in hers.</h1>
+    </div>
+  </div>
+  <div class="two-col">
+    <section class="panel thread" aria-label="Messages with her">
+      <div class="thread-log" id="log" aria-live="polite"></div>
+      <div class="chips" id="presets"></div>
+      <form class="compose" id="form">
+        <input id="text" autocomplete="off" maxlength="500" placeholder="Type a message — she’ll hear it in her own language" aria-label="Message to her">
+        <button class="send" type="submit" aria-label="Send"><img src="/assets/icon-send.svg" alt="" width="16" height="16"></button>
+      </form>
+      <p class="status-line" id="sent" role="status"></p>
+    </section>
+    <aside class="panel side" aria-label="How Befikr reaches you">
+      <div class="panel-head">
+        <div><h2>How Befikr reaches you</h2><p>Choose what each channel gets</p></div>
+        <a class="round-btn" href="/family" aria-label="Edit contacts on the dashboard"><img src="/assets/icon-arrow-up-right.svg" alt="" width="16" height="16"></a>
+      </div>
+      <div id="channels"></div>
+      <div class="recent" id="recent"></div>
+    </aside>
+  </div>
+</div>
+<script type="module">
+import { api, esc } from "/common.js";
+import { appBar, time, dayKey, dayLabel } from "/screens.js";
+
+const $ = (id) => document.getElementById(id);
+const LANG = { gu: "Gujarati", hi: "Hindi", en: "English" };
+const ICON = { email: "icon-mail", whatsapp: "icon-wa", sms: "icon-sms", telegram: "icon-tg" };
+const KIND_LABEL = { urgent: "Urgent", attention: "Attention", report: "Reports" };
+let state;
+
+// Her own words heard within three hours of a message are shown as her reply.
+const REPLY_MS = 3 * 3600000;
+
+function thread(s) {
+  const items = [];
+  for (const m of s.messages) items.push({ ts: m.ts, kind: "msg", m });
+  const msgTimes = s.messages.map((m) => m.ts);
+  for (const e of s.entries) {
+    if (msgTimes.some((t) => e.ts > t && e.ts - t < REPLY_MS)) items.push({ ts: e.ts, kind: "her", e });
+  }
+  for (const a of s.alerts.filter((a) => a.level === "urgent")) items.push({ ts: a.ts, kind: "urgent", a });
+  items.sort((a, b) => a.ts - b.ts);
+  let day = "";
+  const out = [];
+  for (const it of items) {
+    if (dayKey(it.ts) !== day) { day = dayKey(it.ts); out.push(`<div class="day">${esc(dayLabel(it.ts, s.now))}</div>`); }
+    if (it.kind === "urgent") {
+      out.push(`<div class="urgent-note"><img src="/assets/icon-alert.svg" alt="" width="16" height="16"><span>Urgent · ${esc(time(it.ts))} — ${esc(it.a.title)}. ${esc(it.a.action || "")}</span></div>`);
+    } else if (it.kind === "msg") {
+      const m = it.m;
+      const heard = m.delivered ? `<img src="/assets/icon-check.svg" alt="" width="12" height="12">Heard at ${esc(time(m.delivered))}` : "Waiting — she’ll hear it when she next opens her screen";
+      const translated = m.textForParent && m.textForParent !== m.text ? `<div class="heard-as">She hears: “${esc(m.textForParent)}”</div>` : "";
+      out.push(`<div class="from-family"><div class="bubble-me">${esc(m.text)}</div>${translated}<div class="meta">${esc(m.from)} · ${heard}</div></div>`);
+    } else {
+      const e = it.e;
+      out.push(`<div class="from-her"><img class="avatar" src="/assets/avatar-hansaben-round.png" alt="" width="32" height="32">
+        <div class="stack"><div class="bubble-her"><b>${esc(e.text)}</b>${e.english && e.english !== e.text ? `<span>${esc(e.english)}</span>` : ""}</div>
+        <div class="meta">${esc(time(e.ts))}</div></div></div>`);
+    }
+  }
+  return out.join("") || `<p class="empty">No messages yet. Send her one below.</p>`;
+}
+
+function masked(ch, v) {
+  if (!v) return "Not added yet";
+  if (ch === "email") return v.replace(/^(.).*(@.*)$/, "$1•••$2");
+  if (ch === "telegram") return `Chat ${v.slice(0, 3)}•••`;
+  return v.replace(/^(\+\d{1,3})\d*(\d{4})$/, "$1 •••• $2");
+}
+
+function channels(s) {
+  const rows = Object.entries(s.channels).map(([ch, c]) => {
+    const kinds = s.reach.notify[ch] || [];
+    const has = Boolean(s.reach.contacts[ch]);
+    return `<div class="channel">
+      <div class="channel-row">
+        <div class="channel-icon"><img src="/assets/${ICON[ch]}.svg" alt="" width="17" height="17"></div>
+        <div class="channel-name"><b>${esc(c.label)}</b><small>${esc(c.ready ? masked(ch, s.reach.contacts[ch]) : "Not set up on the server")}</small></div>
+        ${c.ready && has ? `<button class="link-btn" type="button" data-test="${ch}">Send test</button>` : ""}
+      </div>
+      <div class="kinds">${Object.keys(KIND_LABEL).map((k) => `<button class="kind" type="button" data-ch="${ch}" data-kind="${k}" aria-pressed="${kinds.includes(k)}">${KIND_LABEL[k]}</button>`).join("")}</div>
+    </div>`;
+  });
+  const cc = s.claudeCodeSeenAt && s.now - s.claudeCodeSeenAt < 5 * 60000;
+  rows.push(`<div class="channel"><div class="channel-row">
+    <div class="channel-icon"><img src="/assets/icon-term.svg" alt="" width="17" height="17"></div>
+    <div class="channel-name"><b>Claude Code</b><small>${cc ? "Plugin connected" : "Plugin not connected"}</small></div></div></div>`);
+  return rows.join("");
+}
+
+function recent(s) {
+  const rows = s.notifications.slice(0, 3).map((n) => {
+    const sent = n.sends.filter((x) => x.status === "sent").map((x) => s.channels[x.channel]?.label || x.channel);
+    return `<div class="recent-row"><b>${esc(n.subject || n.kind)}</b><span>${esc(sent.join(", ") || "not sent")} · ${esc(time(n.ts))}</span></div>`;
+  });
+  return rows.length ? `<p class="label-caps">RECENTLY SENT</p>${rows.join("")}` : "";
+}
+
+async function load() {
+  state = await api("/api/state");
+  $("bar").innerHTML = appBar(state, "Messages");
+  $("eyebrow").textContent = `Messages · her language: ${LANG[state.parent.language] || state.parent.language}`;
+  $("log").innerHTML = thread(state);
+  $("channels").innerHTML = channels(state);
+  $("recent").innerHTML = recent(state);
+  $("log").lastElementChild?.scrollIntoView({ block: "nearest" });
+}
+
+async function send(text) {
+  text = text.trim();
+  if (!text) return;
+  $("sent").textContent = "Sending…";
+  try {
+    const m = await api("/api/messages", { text, from: state.parent.family[0]?.name });
+    $("text").value = "";
+    $("sent").textContent = m.textForParent && m.textForParent !== m.text ? "Sent. She’ll hear it in her language." : "Sent. She’ll hear it read aloud.";
+    await load();
+  } catch (err) { $("sent").textContent = err.message; }
+}
+
+$("form").addEventListener("submit", (e) => { e.preventDefault(); send($("text").value); });
+$("presets").addEventListener("click", (e) => { const c = e.target.closest(".chip"); if (c) send(c.dataset.text); });
+$("channels").addEventListener("click", async (e) => {
+  const test = e.target.closest("[data-test]");
+  if (test) {
+    test.textContent = "Sending…";
+    try { const out = await api("/api/reach/test", { channel: test.dataset.test }); test.textContent = out.sends?.[0]?.status === "sent" ? "Sent" : "Failed"; }
+    catch (err) { test.textContent = err.message; }
+    return;
+  }
+  const k = e.target.closest(".kind");
+  if (!k) return;
+  const on = k.getAttribute("aria-pressed") !== "true";
+  const list = new Set(state.reach.notify[k.dataset.ch] || []);
+  on ? list.add(k.dataset.kind) : list.delete(k.dataset.kind);
+  k.setAttribute("aria-pressed", String(on));
+  try {
+    const out = await api("/api/reach", { notify: { [k.dataset.ch]: [...list] } });
+    state.reach = out.reach;
+  } catch (err) { k.setAttribute("aria-pressed", String(!on)); $("sent").textContent = err.message; }
+});
+
+api("/api/presets").then(({ messages }) => {
+  $("presets").innerHTML = messages.map((t) => `<button class="chip" type="button" data-text="${esc(t)}">${esc(t.split(/(?<=\.)\s/)[0].replace(/\.$/, ""))}</button>`).join("");
+});
+load().catch((err) => { $("log").innerHTML = `<p class="empty">${esc(err.message)}</p>`; });
+setInterval(() => load().catch(() => {}), 15000);
+</script>
+</body>
+</html>

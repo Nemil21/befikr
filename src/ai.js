@@ -1,21 +1,18 @@
-// Optional Claude layer. With ANTHROPIC_API_KEY set, Claude understands what
-// the parent said (any mix of Gujarati, Hindi and English), writes her reply,
-// and writes the family report. Without a key every function returns null and
-// the offline engine takes over. Safety decisions never come from here: they
-// come from rules.js.
-import Anthropic from "@anthropic-ai/sdk";
+// Optional AI layer. With a model configured (ANTHROPIC_API_KEY, or any
+// provider through LLM_PROVIDER, see src/llm), a model understands what the
+// parent said (any mix of Gujarati, Hindi and English), writes her reply, and
+// writes the family report. Without one every function returns null and the
+// offline engine takes over. Safety decisions never come from here: they come
+// from rules.js.
 import { z } from "zod";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { generateObject, generateText, llmEnabled } from "./llm/index.js";
 import { fmtTime, fmtDay, slotForTime } from "./util.js";
 
-// Each sentence she says needs an answer in a second or two, so understanding
-// and translation use the fast model; reports and questions use the stronger one.
-const MODEL = process.env.BEFIKR_MODEL || "claude-opus-5-5";
-const FAST_MODEL = process.env.BEFIKR_FAST_MODEL || "claude-haiku-5-5";
-const enabled = Boolean(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
-const client = enabled ? new Anthropic({ timeout: 30_000, maxRetries: 1 }) : null;
+export const aiEnabled = () => llmEnabled("understand");
 
-export const aiEnabled = () => enabled;
+// What to record as the author of an entry or report: "claude" for Anthropic
+// (the dashboard already says "Claude"), the provider's name otherwise.
+const author = (r) => (r.provider === "anthropic" ? "claude" : r.provider);
 
 // Flat schema with no nullable fields: empty arrays, "" and "none" mean absent.
 const Understanding = z.object({
@@ -72,8 +69,8 @@ function toEvents(o, db) {
   return events;
 }
 
-export async function understandWithClaude(db, text, ts, messages) {
-  if (!client) return null;
+export async function understandWithAi(db, text, ts, messages) {
+  if (!llmEnabled("understand")) return null;
   const recent = db.entries.slice(-6).map((e) => `- ${fmtDay(e.ts)} ${fmtTime(e.ts)}: ${e.english || e.text}`).join("\n");
   const son = db.parent.family[0]?.name || "her family";
   const system = `You are Befikr, a warm companion that elderly Indian parents talk to by voice. Her family lives far away and reads reports you help produce.
@@ -95,22 +92,19 @@ ${messages.length ? `\nAlso pass on these messages from her family at the end of
 Recent history (oldest first):
 ${recent || "(none)"}`;
 
-  try {
-    const response = await client.messages.parse({
-      model: FAST_MODEL,
-      max_tokens: 4000,
-      output_config: { effort: "low", format: zodOutputFormat(Understanding) },
-      system,
-      messages: [{ role: "user", content: `She said: "${text}"` }],
-    });
-    if (response.stop_reason === "refusal" || !response.parsed_output) return null;
-    const out = response.parsed_output;
-    return { lang: out.language, english: out.english, events: toEvents(out, db), reply: out.reply };
-  } catch (err) {
-    console.warn("[befikr] Claude understanding failed, using offline engine:", err?.message || err);
-    return null;
-  }
+  const r = await generateObject({
+    task: "understand",
+    schema: Understanding,
+    maxTokens: 4000,
+    effort: "low",
+    system,
+    messages: [{ role: "user", content: `She said: "${text}"` }],
+  });
+  if (!r) return null;
+  const out = r.data;
+  return { lang: out.language, english: out.english, events: toEvents(out, db), reply: out.reply, by: author(r), model: r.model };
 }
+export const understandWithClaude = understandWithAi;
 
 const Report = z.object({
   headline: z.string().describe("one line, like a care manager's subject line"),
@@ -121,56 +115,41 @@ const Report = z.object({
   askDoctor: z.array(z.string()).describe("0-3 concrete questions for her doctor at the next visit"),
 });
 
+// Returns { narrative, by, model }, or null for the template.
 export async function writeReport(db, data) {
-  if (!client) return null;
   const p = db.parent;
   const son = p.family[0]?.name || "the family";
-  try {
-    const response = await client.messages.parse({
-      model: MODEL,
-      max_tokens: 8000,
-      output_config: { effort: "medium", format: zodOutputFormat(Report) },
-      system: `You are Befikr's care consultant. Every few days you write ${son} a short, honest report about his mother, ${p.name} ("${p.callName}"), who lives alone in ${p.city} while he lives in ${p.family[0]?.city}. He is busy and anxious: lead with what matters, be specific, never alarmist, never vague. Use only the data given; when something is unknown (e.g. she didn't mention a dose), say so rather than guessing. You are not a doctor: point to her doctor, ${p.doctor.name}, for medical decisions.`,
-      messages: [{ role: "user", content: `Report data (computed by Befikr's rules):\n${JSON.stringify(data, null, 1)}` }],
-    });
-    if (response.stop_reason === "refusal" || !response.parsed_output) return null;
-    return response.parsed_output;
-  } catch (err) {
-    console.warn("[befikr] Claude report failed, using template:", err?.message || err);
-    return null;
-  }
+  const r = await generateObject({
+    task: "report",
+    schema: Report,
+    maxTokens: 8000,
+    effort: "medium",
+    system: `You are Befikr's care consultant. Every few days you write ${son} a short, honest report about his mother, ${p.name} ("${p.callName}"), who lives alone in ${p.city} while he lives in ${p.family[0]?.city}. He is busy and anxious: lead with what matters, be specific, never alarmist, never vague. Use only the data given; when something is unknown (e.g. she didn't mention a dose), say so rather than guessing. You are not a doctor: point to her doctor, ${p.doctor.name}, for medical decisions.`,
+    messages: [{ role: "user", content: `Report data (computed by Befikr's rules):\n${JSON.stringify(data, null, 1)}` }],
+  });
+  return r && { narrative: r.data, by: author(r), model: r.model };
 }
 
+// Returns { text, by, model }, or null for the offline answer.
 export async function answerQuestion(db, question, context) {
-  if (!client) return null;
-  try {
-    const response = await client.messages.create({
-      model: MODEL,
-      max_tokens: 2000,
-      output_config: { effort: "low" },
-      system: `You answer a family member's questions about their parent, ${db.parent.name} ("${db.parent.callName}"), using only Befikr's records below. Be brief and specific, quote dates and readings, and say plainly when the records don't cover something. You are not a doctor.\n\n${context}`,
-      messages: [{ role: "user", content: question }],
-    });
-    if (response.stop_reason === "refusal") return null;
-    return response.content.filter((b) => b.type === "text").map((b) => b.text).join("\n");
-  } catch (err) {
-    console.warn("[befikr] Claude answer failed:", err?.message || err);
-    return null;
-  }
+  const r = await generateText({
+    task: "answer",
+    maxTokens: 2000,
+    effort: "low",
+    system: `You answer a family member's questions about their parent, ${db.parent.name} ("${db.parent.callName}"), using only Befikr's records below. Be brief and specific, quote dates and readings, and say plainly when the records don't cover something. You are not a doctor.\n\n${context}`,
+    messages: [{ role: "user", content: question }],
+  });
+  return r && { text: r.text, by: author(r), model: r.model };
 }
 
 export async function translateForParent(text, lang) {
-  if (!client || lang === "en") return null;
-  try {
-    const response = await client.messages.create({
-      model: FAST_MODEL,
-      max_tokens: 1000,
-      output_config: { effort: "low" },
-      system: `Translate the family member's message into simple, warm spoken ${lang === "gu" ? "Gujarati (Gujarati script)" : "Hindi (Devanagari)"} for an elderly mother. Output only the translation.`,
-      messages: [{ role: "user", content: text }],
-    });
-    return response.content.filter((b) => b.type === "text").map((b) => b.text).join("").trim() || null;
-  } catch {
-    return null;
-  }
+  if (lang === "en") return null;
+  const r = await generateText({
+    task: "translate",
+    maxTokens: 1000,
+    effort: "low",
+    system: `Translate the family member's message into simple, warm spoken ${lang === "gu" ? "Gujarati (Gujarati script)" : "Hindi (Devanagari)"} for an elderly mother. Output only the translation.`,
+    messages: [{ role: "user", content: text }],
+  });
+  return r?.text || null;
 }
