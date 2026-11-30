@@ -1,49 +1,290 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Befikr</title>
-<meta name="description" content="A voice-first care consultant for parents you live away from. She just talks. You get the report.">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600&family=Inter:wght@400;600;700&family=Noto+Sans+Gujarati:wght@400;600;700&display=swap">
-<link rel="stylesheet" href="/styles.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Befikr · Your parents talk. You stop worrying.</title>
+  <meta name="description" content="Befikr turns your parents' everyday chatter in Gujarati, Hindi or English into a care record, a report every three days, and an alert the moment something's wrong.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/landing.css">
 </head>
 <body>
-<div class="wrap">
-  <div class="topbar row spread">
-    <a class="brandmark" href="/" id="brand">Befikr</a>
-    <span class="muted small">India Runs on Voice · Round 2</span>
-  </div>
-  <section class="hero">
-    <h1>Your parents just talk. You stop worrying.</h1>
-    <p>Befikr is a care consultant for parents who live alone while their children live far away. Mummy presses one button and talks, in Gujarati, Hindi or both. You hear what matters, where you already are.</p>
-    <div class="row" style="flex-wrap:wrap; margin-top:22px">
-      <a class="btn" href="/parent">Open Mummy's screen</a>
-      <a class="btn ghost" href="/family">Open Rohan's dashboard</a>
+  <header class="nav">
+    <div class="nav-left">
+      <a class="logo" href="/" aria-label="Befikr home">
+        <span class="word">bkfr</span>
+        <img class="heart" src="/assets/logo-heart.svg" alt="" width="11" height="11">
+        <img class="ekg" src="/assets/logo-ekg.svg" alt="" width="72" height="15">
+      </a>
+      <nav class="nav-links" aria-label="Main">
+        <a href="/" aria-current="page">Home</a>
+        <a href="#features">Features</a>
+        <a href="https://github.com/Nemil21/befikr#readme">Docs</a>
+        <a href="https://github.com/Nemil21/befikr/issues">Contact</a>
+      </nav>
     </div>
-  </section>
+    <div class="nav-actions">
+      <a class="btn btn-outline" href="/family">Login</a>
+      <a class="btn btn-solid" href="/family">Sign Up</a>
+    </div>
+  </header>
 
-  <ol class="steps">
-    <li>
-      <h2>She presses one button and talks</h2>
-      <p class="muted">No typing, menus or forms. She talks about her tablets, her BP, her knee, her day, and Befikr answers out loud in her language.</p>
-    </li>
-    <li>
-      <h2>Befikr listens for what matters</h2>
-      <p class="muted">Medicines taken or missed, BP and sugar, pain, mood, sleep, scam calls. Fixed safety rules decide what is urgent, not a model's guess.</p>
-    </li>
-    <li>
-      <h2>You hear about it where you already are</h2>
-      <p class="muted">Urgent alerts by email, WhatsApp, SMS or Telegram the moment something is wrong. A consultant-style report every three days. A live dashboard. And if you spend your day in a terminal, Claude Code shows her status above your prompt:</p>
-      <pre class="code">/plugin install befikr --marketplace Nemil21/befikr</pre>
-    </li>
-  </ol>
-</div>
-<script type="module">
-  import { LOGO } from "/common.js";
-  document.getElementById("brand").insertAdjacentHTML("afterbegin", LOGO);
-</script>
+  <main>
+    <section class="hero">
+      <h1 class="hero-title"><span>Your parents talk.</span> <span class="dim">You stop worrying.</span></h1>
+      <p class="hero-lede">Befikr turns your parents’ everyday chatter, in Gujarati, Hindi or English, mixed however they like, into a care record, a report every three days, and an alert the moment something’s wrong.</p>
+      <a class="btn btn-solid" href="/family">Get Started</a>
+      <div class="hero-visual">
+        <img class="hero-dash" src="/assets/dashboard.png" alt="The family dashboard: Mummy's blood pressure and sugar, doses today, what needs attention, and what she said today in her own words." width="1440" height="1037">
+      </div>
+    </section>
+
+    <section class="built-on" aria-label="Built on top of">
+      <p class="built-on-lead"><strong>Built on top of:</strong> <span>the voices and apps your family already uses.</span></p>
+      <div class="logos">
+        <div class="logo-cell" aria-label="Sarvam">
+          <span class="sarvam">
+            <span class="sarvam-mark"><img src="/assets/sarvam-mark.svg" alt=""></span>
+            <span class="sarvam-word"><img src="/assets/sarvam-word.svg" alt=""></span>
+          </span>
+        </div>
+        <div class="logo-cell"><img src="/assets/whatsapp.svg" alt="" width="32" height="32"><span class="brand-name">WhatsApp</span></div>
+        <div class="logo-cell"><img src="/assets/telegram.svg" alt="" width="32" height="32"><span class="brand-name">Telegram</span></div>
+      </div>
+    </section>
+
+    <section class="intro" id="features">
+      <h2 class="intro-title"><span>Gentle care for</span> <span>parents who</span> <span class="dim">live alone</span></h2>
+      <p class="intro-lede">From one voice button for her to a doctor-ready report for you: everything a family needs to care from another city.</p>
+    </section>
+
+    <section class="features">
+      <div class="feature-image">
+        <div class="mini-card stock-card">
+          <div class="card-head">
+            <span class="card-label">Doses this month</span>
+            <span class="round-pair" aria-hidden="true">
+              <span class="round dark"><img src="/assets/icon-filter.svg" alt="" width="16" height="16"></span>
+              <span class="round light"><img src="/assets/icon-arrow.svg" alt="" width="16" height="16"></span>
+            </span>
+          </div>
+          <p class="card-big">86% taken</p>
+          <div class="dot-matrix">
+            <img src="/assets/dots-feature-1.svg" alt="" width="347" height="11">
+            <img src="/assets/dots-feature-2.svg" alt="" width="347" height="11">
+            <img src="/assets/dots-feature-3.svg" alt="" width="347" height="11">
+            <img src="/assets/dots-feature-3.svg" alt="" width="347" height="11">
+            <img src="/assets/dots-feature-3.svg" alt="" width="347" height="11">
+            <img src="/assets/dots-feature-3.svg" alt="" width="347" height="11">
+            <img src="/assets/dots-feature-3.svg" alt="" width="347" height="11">
+            <img src="/assets/dots-feature-3.svg" alt="" width="347" height="11">
+            <img src="/assets/dots-feature-3.svg" alt="" width="347" height="11">
+          </div>
+          <div class="axis"><span>1 Nov · 71%</span><span>30 Nov · 86%</span></div>
+          <div class="stock-row"><span class="pill-icon"><img src="/assets/icon-pill.svg" alt=""></span><span class="stock-name">Amlodipine 5 mg</span><span class="stock-left">6 left</span></div>
+          <div class="stock-row"><span class="pill-icon"><img src="/assets/icon-pill.svg" alt=""></span><span class="stock-name">Metformin 500 mg</span><span class="stock-left">48 left</span></div>
+          <div class="stock-row"><span class="pill-icon"><img src="/assets/icon-pill.svg" alt=""></span><span class="stock-name">Atorvastatin 10 mg</span><span class="stock-left">24 left</span></div>
+        </div>
+      </div>
+      <div class="feature-list">
+        <article class="feature">
+          <span class="feature-icon"><img src="/assets/icon-mic.svg" alt=""></span>
+          <div class="feature-body">
+            <h3>Just talk, in her language</h3>
+            <p>Gujarati, Hindi or English, mixed mid-sentence, in any script. One big button for her: no forms, no typing, no login.</p>
+            <a class="explore" href="/parent?demo">Explore Feature <img src="/assets/icon-plus.svg" alt=""></a>
+          </div>
+        </article>
+        <article class="feature">
+          <span class="feature-icon"><img src="/assets/icon-shield.svg" alt=""></span>
+          <div class="feature-body">
+            <h3>Safety rules that never sleep</h3>
+            <p>Chest pain, a fall, BP at 180/120, a caller asking for an OTP: fixed rules raise an alert at once, whatever the AI thinks.</p>
+            <a class="explore" href="https://github.com/Nemil21/befikr#how-it-works">Explore Feature <img src="/assets/icon-plus.svg" alt=""></a>
+          </div>
+        </article>
+        <article class="feature">
+          <span class="feature-icon"><img src="/assets/icon-report.svg" alt=""></span>
+          <div class="feature-body">
+            <h3>A report every three days</h3>
+            <p>How she is, what she’s been up to, what needs you, and what to ask her doctor, by email, WhatsApp or Telegram.</p>
+            <a class="explore" href="/report">Explore Feature <img src="/assets/icon-plus.svg" alt=""></a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="stats-wrap">
+      <div class="stats-panel">
+        <div class="stats-top">
+          <div class="stats-copy">
+            <h2>Peace of mind, without the phone tag</h2>
+            <p>Most parents won’t tell you they skipped a tablet or felt dizzy. They don’t want to worry you. Befikr hears it in passing, the way a neighbour would, and tells you what matters before it turns into a hospital visit.</p>
+          </div>
+          <div class="stats-numbers">
+            <div class="stat">
+              <p class="stat-num">3</p>
+              <div class="stat-row">
+                <span class="avatars" aria-hidden="true">
+                  <img src="/assets/lang-avatar-1.png" alt="" width="40" height="40">
+                  <img src="/assets/lang-avatar-2.png" alt="" width="40" height="40">
+                  <img src="/assets/lang-avatar-3.png" alt="" width="40" height="40">
+                </span>
+                <div class="stat-text">
+                  <p class="stat-title">Languages, mixed freely</p>
+                  <p class="stat-sub">Gujarati, Hindi and English, even in the same sentence, in any script.</p>
+                </div>
+              </div>
+            </div>
+            <div class="stat-rule"></div>
+            <div class="stat">
+              <p class="stat-num">6</p>
+              <div class="stat-text">
+                <p class="stat-title">Ways to reach you</p>
+                <p class="stat-sub">Email, WhatsApp, SMS, Telegram, the family dashboard and Claude Code.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="stats-bottom">
+          <div class="bars-card" aria-label="Doses taken: Thursday 2 of 3, Friday 1 of 3, Saturday 3 of 3">
+            <div class="bar-col"><span class="tag">2/3</span><span class="bar"><span style="height:94px"></span></span><span class="tag">THU</span></div>
+            <div class="bar-col"><span class="tag">1/3</span><span class="bar"><span style="height:59px"></span></span><span class="tag">FRI</span></div>
+            <div class="bar-col"><span class="tag">3/3</span><span class="bar"><span style="height:145px"></span></span><span class="tag">SAT</span></div>
+          </div>
+          <blockquote class="note">A dose she doesn’t mention is marked “not mentioned”, never guessed as taken.</blockquote>
+        </div>
+      </div>
+    </section>
+
+    <section class="statement">
+      <div class="statement-copy">
+        <h2>Befikr listens like a neighbour, <span class="mid">keeps notes like a nurse,</span> <span class="low">and reports the way her doctor would want.</span></h2>
+        <div class="statement-foot">
+          <h3>Doctor-ready questions</h3>
+          <p>Every report ends with questions for her doctor, built from what she actually said, not from a form she never filled in.</p>
+        </div>
+      </div>
+      <div class="mini-card week-card">
+        <div class="card-head">
+          <span class="card-label">Doses this week</span>
+          <span class="round-pair" aria-hidden="true">
+            <span class="round dark"><img src="/assets/icon-filter.svg" alt="" width="16" height="16"></span>
+            <span class="round light"><img src="/assets/icon-arrow.svg" alt="" width="16" height="16"></span>
+          </span>
+        </div>
+        <p class="card-big">18 of 21</p>
+        <div class="split">
+          <div class="split-pct"><span>86%</span><span>10%</span><span>4%</span></div>
+          <div class="split-bar"><span class="taken"></span><span class="missed"></span><span class="unknown"></span></div>
+          <div class="legend">
+            <span><img src="/assets/dot-white.svg" alt="" width="6" height="6">Taken</span>
+            <span><img src="/assets/dot-danger.svg" alt="" width="6" height="6">Missed</span>
+            <span><img src="/assets/dot-muted.svg" alt="" width="6" height="6">Not mentioned</span>
+          </div>
+        </div>
+        <div class="said-head"><span>What she said</span><span class="round light" aria-hidden="true"><img src="/assets/icon-arrow.svg" alt="" width="16" height="16"></span></div>
+        <div class="said-table" role="table" aria-label="What she said">
+          <div class="row th" role="row"><span role="columnheader">Time</span><span role="columnheader">Words</span><span role="columnheader">Type</span><span role="columnheader">Status</span></div>
+          <div class="row" role="row"><span class="t" role="cell">9:12</span><span class="w" lang="hi" role="cell">BP की गोली ले ली</span><span class="k" role="cell">Medicine</span><span class="s ok" role="cell">Taken</span></div>
+          <div class="row" role="row"><span class="t" role="cell">10:30</span><span class="w" lang="gu" role="cell">જયાબેન સાથે મંદિર ગઈ</span><span class="k" role="cell">Place</span><span class="s" role="cell">Logged</span></div>
+          <div class="row" role="row"><span class="t" role="cell">Fri 7:40</span><span class="w" lang="gu" role="cell">છાતીમાં ભારે લાગે છે</span><span class="k" role="cell">Symptom</span><span class="s bad" role="cell">Urgent</span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="two-cards">
+      <div class="big-card card-a">
+        <h3>Messages she hears</h3>
+        <p>Write to her from the dashboard, Telegram or Claude Code. Her screen reads it aloud in her own language when she next talks.</p>
+        <div class="card-head on-color">
+          <span class="card-label">Days she talked this month</span>
+          <span class="round-pair" aria-hidden="true">
+            <span class="round dark"><img src="/assets/icon-filter.svg" alt="" width="16" height="16"></span>
+            <span class="round light"><img src="/assets/icon-arrow.svg" alt="" width="16" height="16"></span>
+          </span>
+        </div>
+        <p class="card-big">27 of 30</p>
+        <div class="dot-matrix big">
+          <img src="/assets/dots-checkins.svg" alt="" width="474" height="14">
+          <img src="/assets/dots-checkins.svg" alt="" width="474" height="14">
+          <img src="/assets/dots-checkins.svg" alt="" width="474" height="14">
+          <img src="/assets/dots-checkins.svg" alt="" width="474" height="14">
+          <img src="/assets/dots-checkins.svg" alt="" width="474" height="14">
+          <img src="/assets/dots-checkins.svg" alt="" width="474" height="14">
+          <img src="/assets/dots-checkins.svg" alt="" width="474" height="14">
+          <img src="/assets/dots-checkins.svg" alt="" width="474" height="14">
+        </div>
+      </div>
+      <div class="big-card card-b">
+        <h3>Live alerts, wherever you are</h3>
+        <p>When she mentions chest pain, a fall or a scam call, WhatsApp, SMS, email and Telegram hear about it straight away, with what to do next.</p>
+        <div class="spacer"></div>
+        <div class="vitals">
+          <div><p>Doses today</p><p class="v">2 of 3</p></div>
+          <div><p>Blood pressure</p><p class="v">146/90</p></div>
+          <div><p>Blood sugar</p><p class="v">132 mg/dL</p></div>
+        </div>
+        <div class="wave" id="wave" aria-hidden="true"></div>
+      </div>
+    </section>
+
+    <section class="testimonials">
+      <h2>The families it’s for</h2>
+      <div class="t-grid">
+        <figure class="t-card">
+          <div class="t-who"><img src="/assets/person-ananya.png" alt="" width="56" height="56"><div><p class="t-name">Ananya</p><p class="t-role">Daughter in Bengaluru · mother in Vadodara</p></div></div>
+          <blockquote>“My mother won’t touch an app. She just talks to Befikr, and I finally know how her week really went.”</blockquote>
+          <figcaption class="t-tag">Example family</figcaption>
+        </figure>
+        <figure class="t-card">
+          <div class="t-who"><img src="/assets/person-rahul.png" alt="" width="56" height="56"><div><p class="t-name">Rahul</p><p class="t-role">Son in Pune · father in Ahmedabad</p></div></div>
+          <blockquote>“When Papa says his BP is 182 over 104, I hear about it before he’s finished his sentence, not on Sunday’s call.”</blockquote>
+          <figcaption class="t-tag">Example family</figcaption>
+        </figure>
+        <figure class="t-card">
+          <div class="t-who"><img src="/assets/person-daniel.png" alt="" width="56" height="56"><div><p class="t-name">Daniel</p><p class="t-role">Son-in-law in Singapore · parents in Surat</p></div></div>
+          <blockquote>“The questions for her doctor at the end of each report make their next visit far more useful.”</blockquote>
+          <figcaption class="t-tag">Example family</figcaption>
+        </figure>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-top">
+      <div class="footer-brand">
+        <a class="logo" href="/" aria-label="Befikr home">
+          <span class="word">bkfr</span>
+          <img class="heart" src="/assets/logo-heart.svg" alt="" width="11" height="11">
+          <img class="ekg" src="/assets/logo-ekg.svg" alt="" width="72" height="15">
+        </a>
+        <p class="footer-name">Befikr</p>
+        <p class="footer-tag"><span lang="hi">बेफ़िक्र</span> · free of worry. A voice-first care companion for parents who live alone.</p>
+      </div>
+      <div class="footer-cols">
+        <div class="footer-col">
+          <p class="col-label">PRODUCT</p>
+          <a href="/">Home</a>
+          <a href="#features">Features</a>
+          <a href="https://github.com/Nemil21/befikr#readme">Docs</a>
+          <a href="https://github.com/Nemil21/befikr/issues">Contact</a>
+        </div>
+        <div class="footer-col">
+          <p class="col-label">BUILT BY</p>
+          <a class="builder" href="https://www.linkedin.com/in/nemil-shah21/" target="_blank" rel="noopener"><img src="/assets/linkedin.svg" alt="" width="24" height="24"><span>Nemil Shah</span></a>
+          <a class="builder" href="https://www.linkedin.com/in/guptatavish/" target="_blank" rel="noopener"><img src="/assets/linkedin.svg" alt="" width="24" height="24"><span>Tavish Gupta</span></a>
+        </div>
+      </div>
+    </div>
+    <div class="footer-bottom"><span>© 2026 Befikr</span><span>Not a medical device. In an emergency, call 108.</span></div>
+  </footer>
+
+  <script>
+    // The decorative waveform in the "Live alerts" card, bar heights as designed.
+    const heights = [46,41,23,17,25,37,20,24,54,24,33,39,62,30,23,28,36,32,22,38,20,37,15,23,36,30,32,34,51,25,39,15,17,26,40,17,53,33,40,25,52,38,32,34,29,41,37,38,46,28,36,22,24,29,21,25,39,41,26,19,48,36,42,15,50,19,25,39,31,16];
+    document.getElementById("wave").innerHTML = heights.map((h) => `<i style="height:${h}px"></i>`).join("");
+  </script>
 </body>
 </html>
