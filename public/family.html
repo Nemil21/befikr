@@ -149,7 +149,8 @@ function renderReach(s) {
           <span class="pill ${c.ready ? "green" : ""}"><span class="dot"></span>${c.ready ? "Ready" : "Not set up"}</span></div>
         <div class="row"><input id="to-${ch}" name="${ch}" value="${esc(contacts[ch])}" placeholder="${PLACEHOLDER[ch]}" autocomplete="off"
             ${ch === "email" ? 'type="email" inputmode="email"' : 'type="text" inputmode="tel"'}>
-          <button type="button" class="btn ghost small" data-test="${ch}">Test</button></div>
+          <button type="button" class="btn ghost small" data-test="${ch}">Test</button>
+          ${ch === "telegram" && c.ready ? '<button type="button" class="btn ghost small" data-link>Link</button>' : ""}</div>
         <div class="kinds">${Object.entries(KIND_LABEL).map(([k, l]) =>
           `<label><input type="checkbox" name="${ch}:${k}" ${notify[ch]?.includes(k) ? "checked" : ""}> ${l}</label>`).join("")}</div>
         ${c.ready ? "" : `<div class="small faint">${esc(c.setup)}</div>`}
@@ -197,7 +198,21 @@ $("reach").addEventListener("submit", async (e) => {
     refresh();
   } catch (err) { $("reachMsg").textContent = err.message; }
 });
+// Linking Telegram: the bot only talks to a chat that sends this one-time code.
+async function linkTelegram(b) {
+  b.disabled = true;
+  try {
+    const { code, bot, link } = await api("/api/telegram/link", {});
+    const to = bot ? `@${esc(bot)}` : "your Befikr bot";
+    $("reachMsg").innerHTML = `In Telegram, send <strong>/start ${esc(code)}</strong> to ${to} within 10 minutes.${link ? ` <a href="${esc(link)}" target="_blank" rel="noopener">Open Telegram</a>` : ""}`;
+    reachDrawn = false; // show the linked chat once it arrives
+  } catch (err) { $("reachMsg").textContent = err.message; }
+  b.disabled = false;
+}
+
 $("reach").addEventListener("click", async (e) => {
+  const l = e.target.closest("[data-link]");
+  if (l) return linkTelegram(l);
   const b = e.target.closest("[data-test]");
   if (!b) return;
   b.disabled = true;
