@@ -29,7 +29,7 @@ const label = { green: "All good", amber: "Needs attention", red: "Urgent" }[r.s
 const list = (xs) => xs.map((x) => `<li>${esc(x)}</li>`).join("");
 document.title = `Befikr · ${p.callName} · ${d.period.to}`;
 document.getElementById("doc").innerHTML = `
-  <p class="small muted" style="margin-top:24px">Care report for ${esc(p.name)} (${esc(p.callName)}), ${esc(p.city)} · ${esc(d.period.from)} to ${esc(d.period.to)}${r.by === "claude" ? " · written with Claude" : ""}</p>
+  <p class="small muted" style="margin-top:24px">Care report for ${esc(p.name)} (${esc(p.callName)}), ${esc(p.city)} · ${esc(d.period.from)} to ${esc(d.period.to)}${r.by === "claude" ? " · written with Claude" : r.by && r.by !== "rules" ? ` · written with ${esc(r.model || r.by)}` : ""}</p>
   <span class="pill ${r.status}"><span class="dot"></span>${label}</span>
   <h1>${esc(n.headline)}</h1>
   <p class="lead">${esc(n.summary)}</p>

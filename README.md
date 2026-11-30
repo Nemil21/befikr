@@ -65,6 +65,7 @@ Open **http://localhost:3000**. No keys are needed: Befikr ships with an offline
 
 Everything else is optional and goes in a `.env` file (see `.env.example`):
 - `ANTHROPIC_API_KEY`: Claude takes over understanding free-form speech, writing her replies and writing the reports. Safety decisions stay with the fixed rules either way.
+- `LLM_PROVIDER`: use another provider instead of, or as well as, Claude: OpenRouter, Groq, NVIDIA NIM, Gemini, Sarvam, a local Ollama and more (see [Any AI provider](#any-ai-provider)).
 - `SMTP_URL`: deliver email for real instead of to Mailpit.
 - `TWILIO_*` turns on WhatsApp and SMS, and `TELEGRAM_*` turns on Telegram.
 
@@ -108,10 +109,39 @@ Mummy speaks ──► Chrome speech recognition (gu-IN / hi-IN / en-IN)
 - **Misheard input.** Readings are only accepted in plausible ranges (BP 70–260 over 40–160, sugar 30–600) and are repeated back in the reply ("BP 146/90 નોંધી લીધું") so she can correct them. Times, dates, tablet counts and strengths ("9:30", "30 બચી છે", "500 વાળી ગોળી") are never read as readings. A symptom she says has gone ("હવે દુખાવો નથી") is not recorded. A red flag is dropped only when she says plainly, right next to it, that it isn't there ("છાતીમાં દુખાવો નથી"); anything less clear still raises the alert, because a false alarm is better than a missed one.
 - **Honest numbers.** A dose she didn't mention is "not mentioned", never assumed taken or missed.
 
+## Any AI provider
+
+The AI layer does five jobs, and each can use a different provider and model (`src/llm/`):
+
+| Job | What it needs | Default with `ANTHROPIC_API_KEY` |
+|---|---|---|
+| `understand`: her sentence to care events and a reply | structured output, an answer in a second or two | Claude Haiku |
+| `report`: the prose of the 3-day report | structured output, good writing | Claude Opus |
+| `answer`: the family's questions | text | Claude Opus |
+| `translate`: family messages into her language | text | Claude Haiku |
+| `embed`: vectors for searching her records | embeddings | none |
+
+Claude goes through the Anthropic SDK. Everything else goes through one adapter for the OpenAI-compatible chat API, with presets for `openai`, `openrouter`, `groq`, `nvidia`, `together`, `fireworks`, `gemini`, `sarvam` and `ollama`, and `custom` for any other server (vLLM, LM Studio). Settings are in `.env.example`:
+
+```
+LLM_PROVIDER=groq                 # every job
+GROQ_API_KEY=gsk_...
+LLM_MODEL=llama-3.3-70b-versatile
+LLM_REPORT_PROVIDER=anthropic     # but reports from Claude
+LLM_UNDERSTAND_PROVIDER=groq:llama-3.3-70b-versatile,anthropic   # Groq, then Claude, then the offline engine
+```
+
+- **Structured output** varies between providers. Befikr asks for a JSON schema first, and steps down to a tool call, JSON mode, then the schema in the prompt when a provider refuses, and remembers what worked. Every answer is checked against the same schema, and a wrong one goes back to the model once with the error. If that fails too, the offline engine answers.
+- **Safety is the same with any model.** The rules run on every sentence whatever the provider, so a small model that misses "છાતીમાં દુખે છે" still can't stop the urgent alert (`test/llm.test.js`).
+- **Each entry and report records the provider and model** that wrote it.
+- **Existing setups keep working**: with only `ANTHROPIC_API_KEY`, `BEFIKR_MODEL` and `BEFIKR_FAST_MODEL`, nothing changes.
+- **Check a model before trusting it.** `npm run eval` scores understanding on 50 sentences in Gujarati, Hindi, English and romanised mixes (`eval/utterances.json`): readings, doses, red flags, scam calls, moods. `npm run eval -- --ai` scores the configured model alone and as shipped, with the rules added. The offline engine gets 50/50, with no emergency missed and no false alarm, but about 20 of the sentences come from the tests it was tuned on, so that score is optimistic. Small models often struggle with Gujarati and mixed speech; we haven't yet run the eval against the hosted providers, and real recorded sentences are the next thing to add.
+- **Where her words go** depends on the provider: to that company, or with OpenRouter, to whichever upstream provider it routes to. With Ollama, nothing leaves the machine.
+
 ## What it depends on
 
 - Chrome's built-in speech recognition, which sends her audio to Google's speech service. The microphone needs HTTPS or localhost.
-- Optionally, the Anthropic API for richer understanding and reports (Claude Haiku for each sentence, Claude Opus for reports). Without it, understanding runs on the server with no AI at all.
+- Optionally, a model for richer understanding and reports: the Anthropic API (Claude Haiku for each sentence, Claude Opus for reports) or any provider above. Without one, understanding runs on the server with no AI at all.
 - Optionally, an SMTP server, Twilio (WhatsApp and SMS) or a Telegram bot to reach the family. The demo needs none of them.
 - Nothing from any government system, no hardware and no hospital integration.
 
@@ -130,7 +160,8 @@ Mummy speaks ──► Chrome speech recognition (gu-IN / hi-IN / en-IN)
 |---|---|
 | `server.js` | HTTP server and JSON API (`node:http`; three dependencies in all: the Claude SDK, zod and nodemailer) |
 | `src/nlu.js`, `src/lexicon.js` | Offline understanding engine |
-| `src/ai.js` | Optional Claude layer (understanding, reply, report prose, Q&A) |
+| `src/ai.js` | Optional AI layer: the prompts and schemas for understanding, replies, report prose, Q&A and translation |
+| `src/llm/` | Which provider and model does each job: Anthropic, or any OpenAI-compatible API |
 | `src/rules.js` | Care rules and thresholds |
 | `src/reply.js` | Spoken replies in Gujarati, Hindi and English |
 | `src/report.js` | The three-day care report |

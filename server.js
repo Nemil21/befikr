@@ -11,6 +11,7 @@ import { talk } from "./src/care.js";
 import { sweep, statusOf, stockDaysLeft, THRESHOLDS } from "./src/rules.js";
 import { generateReport, reportMarkdown } from "./src/report.js";
 import { aiEnabled, answerQuestion, translateForParent } from "./src/ai.js";
+import { llmSummary, llmProblems } from "./src/llm/index.js";
 import { channelStatus, contactsOf, deliver, notifyAlerts, notifyReport, testMessage, CHANNELS, KINDS, VALID } from "./src/notify.js";
 import { id, DAY, ago, fmtDay, fmtTime, localDate, gujaratiToDevanagari } from "./src/util.js";
 
@@ -61,6 +62,7 @@ function publicState() {
   return {
     now,
     aiEnabled: aiEnabled(),
+    ai: llmSummary(),
     parent: db.parent,
     status: statusOf(db, now),
     lastSpokeAt: last?.ts || null,
@@ -349,7 +351,11 @@ server.listen(PORT, () => {
   console.log(`Befikr is running on http://localhost:${PORT}`);
   console.log(`  Parent's voice screen:  http://localhost:${PORT}/parent`);
   console.log(`  Family dashboard:       http://localhost:${PORT}/family`);
-  console.log(`  Understanding engine:   ${aiEnabled() ? "Claude (ANTHROPIC_API_KEY set)" : "offline rules (set ANTHROPIC_API_KEY to use Claude)"}`);
+  const ai = llmSummary();
+  const via = (list) => (list.length ? `${list.join(", then ")}, then offline rules` : "offline rules");
+  console.log(`  Understanding her:      ${ai.understand.length ? via(ai.understand) : "offline rules (set ANTHROPIC_API_KEY or LLM_PROVIDER, see .env.example)"}`);
+  console.log(`  Reports and answers:    ${via(ai.report)} / ${via(ai.answer)}`);
+  for (const problem of llmProblems()) console.log(`  ! AI setting ignored:   ${problem}`);
   const ready = Object.entries(channelStatus()).filter(([, c]) => c.ready).map(([, c]) => c.label);
   console.log(`  Family alerts by:       ${ready.length ? ready.join(", ") : "dashboard only (see .env.example to add email and messages)"}`);
 });

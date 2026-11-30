@@ -1,5 +1,5 @@
 // The care report the family gets every few days. Numbers are computed here,
-// deterministically; Claude (when configured) only writes the prose around them.
+// deterministically; a model (when configured) only writes the prose around them.
 import { id, DAY, localDate, localParts, fmtDay, fmtTime, startOfLocalDay } from "./util.js";
 import { statusOf, stockDaysLeft } from "./rules.js";
 import { writeReport } from "./ai.js";
@@ -122,8 +122,8 @@ export async function generateReport(db, now = Date.now(), { days = db.meta.repo
   const from = startOfLocalDay(now - (days - 1) * DAY);
   const data = buildData(db, from, now);
   const written = useAi ? await writeReport(db, data) : null;
-  const narrative = written || templateNarrative(db, data);
-  const report = { id: id("rp"), ts: now, from, to: now, status: statusOf(db, now), data, narrative, by: written ? "claude" : "rules" };
+  const narrative = written?.narrative || templateNarrative(db, data);
+  const report = { id: id("rp"), ts: now, from, to: now, status: statusOf(db, now), data, narrative, by: written?.by || "rules", ...(written ? { model: written.model } : {}) };
   db.reports.push(report);
   return report;
 }
