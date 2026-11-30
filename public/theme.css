@@ -1,0 +1,47 @@
+/* Befikr design tokens, from the Figma file "Befikr" (Tavish's design).
+   Every page loads this first; page styles use only these variables. */
+@import url("https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&family=Gochi+Hand&family=Noto+Sans+Gujarati:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap");
+
+:root {
+  --bg: #000000;
+  --surface: #0d0d0f;
+  --surface2: #18181b;
+  --border: #2a2a2e;
+  --text: #ffffff;
+  --text-92: #ffffffeb;
+  --text-80: #ffffffcc;
+  --text-12: #ffffff1f;
+  --muted: #8b8b90;
+  --subtle: #4a4a4f;
+  --accent: #b9f24a;
+  --on-accent: #0a1400;
+  --inverse: #ffffff;
+  --on-inverse: #000000;
+  --ok: #5fd38d;
+  --ok-16: #5fd38d29;
+  --warn: #f5b544;
+  --warn-16: #f5b54429;
+  --danger: #ff5d4f;
+  --bg-62: #0000009e;
+  --card-a: #2b3a0d;
+  --card-b: #0b4a1d;
+
+  --font: "Geist", "Noto Sans Gujarati", "Noto Sans Devanagari", system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, monospace;
+  --font-hand: "Gochi Hand", cursive;
+
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); -webkit-font-smoothing: antialiased; }
+button, input, textarea, select { font: inherit; color: inherit; }
+a { color: inherit; }
+img, svg { display: block; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* The hand-lettered "bkfr" mark: text, heart and EKG line. */
+.logo { position: relative; display: inline-block; width: 76px; height: 44px; text-decoration: none; }
+.logo .word { position: absolute; left: 2px; top: -6px; font-family: var(--font-hand); font-size: 34px; line-height: normal; color: var(--text); white-space: nowrap; }
+.logo .heart { position: absolute; left: 62px; top: 1px; width: 11px; height: 11px; }
+.logo .ekg { position: absolute; left: 0; top: 27px; width: 72px; height: 15.3px; }
