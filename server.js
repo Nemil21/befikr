@@ -7,6 +7,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as store from "./src/store.js";
+import { postgresEnabled, pull as pullPostgres, push as pushPostgres, onResync, end as endPostgres, status as postgresStatus } from "./src/postgres.js";
+import { authEnabled, signIn, signUp, signOut, userFor, tokenFrom, cookieFor, clearCookie } from "./src/auth.js";
 import { seed, VERSION } from "./src/seed.js";
 import { talk } from "./src/care.js";
 import { sweep, statusOf, stockDaysLeft, THRESHOLDS } from "./src/rules.js";
@@ -23,6 +25,22 @@ import { DAY, ago, fmtDay, fmtTime, localDate, localParts, gujaratiToDevanagari 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(here, "public");
 const PORT = Number(process.env.PORT || 3000);
+
+// With DATABASE_URL (Neon Postgres), a fresh server starts from the copy there
+// and every save is copied back; if it can't be reached, Befikr runs on SQLite.
+let postgresNote = "off: SQLite only (set DATABASE_URL for a Neon Postgres copy)";
+if (postgresEnabled) {
+  try {
+    const remote = await pullPostgres();
+    if (remote) store.replace(remote);
+    store.setMirror(pushPostgres);
+    onResync(store.allRows);
+    if (!remote && store.load()) pushPostgres([{ op: "reset" }, ...store.allRows()]);
+    postgresNote = remote ? "on: loaded from Neon Postgres; every save is copied there" : "on: Neon Postgres was empty, copying this care log there";
+  } catch (err) {
+    postgresNote = `unreachable (${err.message}): running on SQLite alone`;
+  }
+}
 
 const stored = store.load();
 let db = stored?.version === VERSION ? stored : store.replace(await seed());
@@ -210,7 +228,7 @@ async function readJson(req) {
 }
 
 function serveStatic(res, urlPath) {
-  const pages = { "/": "index.html", "/parent": "parent.html", "/family": "family.html", "/report": "report.html", "/ask": "ask.html", "/messages": "messages.html", "/medicines": "medicines.html" };
+  const pages = { "/": "index.html", "/parent": "parent.html", "/family": "family.html", "/report": "report.html", "/ask": "ask.html", "/messages": "messages.html", "/medicines": "medicines.html", "/login": "login.html" };
   const rel = pages[urlPath] || urlPath.replace(/^\/+/, "");
   const file = path.join(PUBLIC, path.normalize(rel));
   if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, { error: "not found" });
@@ -219,6 +237,7 @@ function serveStatic(res, urlPath) {
 
 const routes = {
   "GET /api/state": () => publicState(),
+  "GET /api/storage": () => ({ sqlite: true, postgres: postgresEnabled ? { ...postgresStatus } : false, auth: authEnabled }),
   "GET /api/status": (_, q) => {
     if (q.get("from") === "claude-code") db.meta.claudeCodeSeenAt = Date.now();
     return statusView();
@@ -389,17 +408,60 @@ async function telegramWebhook(req, res, secret) {
 const PASSWORD = process.env.BEFIKR_PASSWORD || "";
 const OPEN = /^(GET \/parent$|GET \/(styles\.css|theme\.css|motion\.css|motion\.js|common\.js|favicon\.svg|manifest\.webmanifest|assets\/[\w.-]+)$|(GET|POST) \/api\/parent\/|POST \/api\/talk$|POST \/api\/telegram\/(?!link$))/;
 const digest = (s) => createHash("sha256").update(s).digest();
-function familyAllowed(req, key) {
-  if (!PASSWORD || OPEN.test(key)) return true;
+function passwordGiven(req) {
+  if (!PASSWORD) return false;
   const [scheme, value = ""] = String(req.headers.authorization || "").split(" ");
   const given = scheme === "Bearer" ? value : scheme === "Basic" ? Buffer.from(value, "base64").toString().split(":").slice(1).join(":") : "";
   return timingSafeEqual(digest(given), digest(PASSWORD));
 }
 
+// With Neon Auth on (NEON_AUTH_BASE_URL), the family logs in on /login. The
+// home page, the login page and plain styles, scripts and images stay open;
+// BEFIKR_PASSWORD still works alongside it for the Claude Code plugin.
+const AUTH_OPEN = /^(GET \/(login)?$|GET \/[\w.-]+\.(css|js|svg|webmanifest)$|GET \/assets\/[\w.-]+$|(GET|POST) \/api\/auth\/)/;
+async function familyAllowed(req, key) {
+  if (OPEN.test(key)) return true;
+  if (!PASSWORD && !authEnabled) return true;
+  if (passwordGiven(req)) return true;
+  if (!authEnabled) return false;
+  if (AUTH_OPEN.test(key)) return true;
+  return Boolean(await userFor(tokenFrom(req)));
+}
+
+const secureCookies = (req) => /^https:/.test(process.env.BEFIKR_PUBLIC_URL || "") || req.headers["x-forwarded-proto"] === "https";
+
+// Sign-in, sign-up and sign-out set or clear the session cookie, so they
+// answer here rather than through the JSON routes.
+async function authRoute(req, res, key) {
+  if (key === "GET /api/auth/me") return send(res, 200, { enabled: authEnabled, user: authEnabled ? await userFor(tokenFrom(req)) : null });
+  if (key === "GET /logout" || key === "POST /api/auth/sign-out") {
+    await signOut(tokenFrom(req));
+    res.writeHead(key === "GET /logout" ? 302 : 200, { "set-cookie": clearCookie(), location: "/", "content-type": "application/json", "cache-control": "no-store" });
+    return res.end("{}");
+  }
+  if (!authEnabled) return send(res, 404, { error: "Sign-in isn't set up on this server (NEON_AUTH_BASE_URL)." });
+  const body = await readJson(req);
+  const email = String(body.email || "").trim().toLowerCase();
+  const password = String(body.password || "");
+  if (!email || !password) return send(res, 400, { error: "Enter your email and password." });
+  const out = key === "POST /api/auth/sign-up" ? await signUp({ name: String(body.name || "").trim(), email, password }) : await signIn({ email, password });
+  if (out.error) return send(res, out.status, { error: out.error });
+  res.writeHead(200, { "set-cookie": cookieFor(out.session, { keep: body.keep !== false, secure: secureCookies(req) }), "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+  res.end(JSON.stringify({ user: out.user }));
+}
+const AUTH_ROUTES = new Set(["GET /api/auth/me", "GET /logout", "POST /api/auth/sign-out", "POST /api/auth/sign-in", "POST /api/auth/sign-up"]);
+const FAMILY_PAGES = new Set(["/family", "/report", "/ask", "/messages", "/medicines"]);
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   const key = `${req.method} ${url.pathname}`;
-  if (!familyAllowed(req, key)) {
+  if (AUTH_ROUTES.has(key)) return authRoute(req, res, key).catch((err) => send(res, err instanceof BadRequest ? err.code : 502, { error: err instanceof BadRequest ? err.message : "Sign-in is unavailable right now." }));
+  if (!(await familyAllowed(req, key))) {
+    if (authEnabled && req.method === "GET" && FAMILY_PAGES.has(url.pathname)) {
+      res.writeHead(302, { location: `/login?next=${encodeURIComponent(url.pathname)}`, "cache-control": "no-store" });
+      return res.end();
+    }
+    if (authEnabled) return send(res, 401, { error: "Log in to see this.", login: "/login" });
     res.writeHead(401, { "www-authenticate": 'Basic realm="Befikr family", charset="UTF-8"', "content-type": "text/plain; charset=utf-8" });
     return res.end("The family password is needed (BEFIKR_PASSWORD).");
   }
@@ -432,9 +494,10 @@ setInterval(async () => {
 
 // Save before stopping, so `docker compose down` never loses the last few seconds.
 for (const signal of ["SIGTERM", "SIGINT"]) {
-  process.on(signal, () => {
+  process.on(signal, async () => {
     store.close();
     server.close();
+    await Promise.race([endPostgres(), new Promise((r) => setTimeout(r, 3000))]).catch(() => {});
     process.exit(0);
   });
 }
@@ -448,6 +511,8 @@ server.listen(PORT, () => {
   console.log(`  Understanding her:      ${ai.understand.length ? via(ai.understand) : "offline rules (set ANTHROPIC_API_KEY or LLM_PROVIDER, see .env.example)"}`);
   console.log(`  Reports and answers:    ${via(ai.report)} / ${via(ai.answer)}`);
   for (const problem of llmProblems()) console.log(`  ! AI setting ignored:   ${problem}`);
+  console.log(`  Care log:               SQLite; Neon Postgres copy ${postgresNote}`);
+  console.log(`  Family sign-in:         ${authEnabled ? "Neon Auth (email and password on /login)" : "off (set NEON_AUTH_BASE_URL for Neon Auth)"}`);
   console.log(`  Family password:        ${PASSWORD ? "on (BEFIKR_PASSWORD)" : "off: keep this server on a private network, or set BEFIKR_PASSWORD"}`);
   if (process.env.TELEGRAM_WEBHOOK_URL && !PASSWORD) console.warn("  ! TELEGRAM_WEBHOOK_URL makes this server public: set BEFIKR_PASSWORD so only the family can open the dashboard.");
   console.log(`  Her voice:              ${sarvamEnabled() ? "Sarvam (SARVAM_API_KEY set): listening, speaking and translating" : "the browser's own speech (set SARVAM_API_KEY for Sarvam)"}`);

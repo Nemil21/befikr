@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Befikr · Log in</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&family=Gochi+Hand&family=Noto+Sans+Gujarati:wght@400;500;600;700&family=Noto+Sans+Devanagari:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/landing.css">
+  <link rel="stylesheet" href="/login.css">
+  <link rel="stylesheet" href="/motion.css">
+  <script src="/motion.js"></script>
+</head>
+<body>
+  <header class="nav">
+    <div class="nav-left">
+      <a class="logo" href="/" aria-label="Befikr home">
+        <span class="word">bkfr</span>
+        <img class="heart" src="/assets/logo-heart.svg" alt="" width="11" height="11">
+        <img class="ekg" src="/assets/logo-ekg.svg" alt="" width="72" height="15">
+      </a>
+      <nav class="nav-links" aria-label="Main">
+        <a href="/">Home</a>
+        <a href="/#features">Features</a>
+        <a href="https://github.com/Nemil21/befikr#readme">Docs</a>
+        <a href="https://github.com/Nemil21/befikr/issues">Contact</a>
+      </nav>
+    </div>
+    <div class="nav-actions">
+      <a class="btn btn-outline" href="/login">Login</a>
+      <a class="btn btn-solid" href="/login?new">Sign Up</a>
+    </div>
+  </header>
+
+  <main class="login">
+    <section class="panel-image" aria-hidden="true">
+      <div class="alert-card">
+        <p class="alert-when"><img src="/assets/icon-alert.svg" alt="" width="15" height="13"> Urgent · Fri 7:40 am</p>
+        <p class="alert-text">Mummy said her chest feels heavy. BP 182/104.</p>
+        <p class="alert-sent">Sent to WhatsApp, SMS and email at 7:40 am</p>
+      </div>
+      <p class="panel-line">Her week in one report.<br>Her emergencies in seconds.</p>
+    </section>
+
+    <form class="form" id="form" novalidate>
+      <div class="form-head">
+        <h1 id="title">Welcome back</h1>
+        <p class="muted" id="lede">Log in to see how your parents are doing.</p>
+      </div>
+
+      <label class="field" id="nameField" hidden>
+        <span class="field-label">Your name</span>
+        <span class="input"><input name="name" autocomplete="name" placeholder="Rohan"></span>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Email</span>
+        <span class="input"><img src="/assets/icon-mail.svg" alt="" width="16" height="13"><input name="email" type="email" autocomplete="email" placeholder="rohan@example.com" required></span>
+      </label>
+
+      <label class="field">
+        <span class="field-label">Password</span>
+        <span class="input"><input name="password" id="password" type="password" autocomplete="current-password" minlength="8" required>
+          <button type="button" class="eye" id="eye" aria-label="Show password" aria-pressed="false"><img src="/assets/icon-eye.svg" alt="" width="16" height="12"></button></span>
+      </label>
+
+      <label class="keep"><input type="checkbox" name="keep" checked><span class="switch" aria-hidden="true"></span> Keep me logged in on this device</label>
+
+      <p class="error" id="error" role="alert" hidden></p>
+      <button class="btn btn-solid submit" id="submit" type="submit">Log in</button>
+
+      <p class="swap" id="swap">New to Befikr? <a href="/login?new">Get started</a></p>
+      <p class="fine">Your parent never needs a login. Only the family does.</p>
+    </form>
+  </main>
+
+  <script type="module">
+    const params = new URLSearchParams(location.search);
+    const creating = params.has("new");
+    const next = /^\/[a-z]*$/.test(params.get("next") || "") ? params.get("next") : "/family";
+    const form = document.getElementById("form");
+    const error = document.getElementById("error");
+    const submit = document.getElementById("submit");
+
+    // With sign-in off on this server there is nothing to log in to.
+    const me = await fetch("/api/auth/me").then((r) => r.json()).catch(() => ({ enabled: false }));
+    if (!me.enabled || me.user) location.replace(next);
+
+    if (creating) {
+      document.title = "Befikr · Get started";
+      document.getElementById("title").textContent = "Get started";
+      document.getElementById("lede").textContent = "Make the family's account. Your parent never needs one.";
+      document.getElementById("nameField").hidden = false;
+      document.getElementById("password").autocomplete = "new-password";
+      submit.textContent = "Create account";
+      document.getElementById("swap").innerHTML = 'Already have an account? <a href="/login">Log in</a>';
+    }
+
+    document.getElementById("eye").addEventListener("click", (e) => {
+      const field = document.getElementById("password");
+      const show = field.type === "password";
+      field.type = show ? "text" : "password";
+      e.currentTarget.setAttribute("aria-pressed", String(show));
+      e.currentTarget.setAttribute("aria-label", show ? "Hide password" : "Show password");
+    });
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const data = Object.fromEntries(new FormData(form));
+      error.hidden = true;
+      if (!data.email || !data.password) return show("Enter your email and password.");
+      if (creating && data.password.length < 8) return show("Use a password of at least 8 characters.");
+      submit.disabled = true;
+      submit.textContent = creating ? "Creating…" : "Logging in…";
+      try {
+        const res = await fetch(creating ? "/api/auth/sign-up" : "/api/auth/sign-in", {
+          method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ name: data.name, email: data.email, password: data.password, keep: data.keep === "on" }),
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(out.error || "Couldn't log in. Try again.");
+        location.assign(next);
+      } catch (err) {
+        show(err.message);
+        submit.disabled = false;
+        submit.textContent = creating ? "Create account" : "Log in";
+      }
+    });
+
+    function show(message) {
+      error.textContent = message;
+      error.hidden = false;
+    }
+  </script>
+</body>
+</html>

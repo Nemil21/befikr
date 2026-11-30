@@ -68,6 +68,9 @@ services:
       - BEFIKR_PUBLIC_URL=${BEFIKR_PUBLIC_URL:-http://localhost:3000}
       # A password for the family's side (see .env.example). Her screen stays open.
       - BEFIKR_PASSWORD=${BEFIKR_PASSWORD:-}
+      # Optional Neon: a Postgres copy of the care log, and family sign-in (see .env.example).
+      - DATABASE_URL=${DATABASE_URL:-}
+      - NEON_AUTH_BASE_URL=${NEON_AUTH_BASE_URL:-}
     volumes:
       - befikr-data:/data
     depends_on:

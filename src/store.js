@@ -18,6 +18,11 @@ let db = null;
 let timer = null;
 let q = null;
 const written = new Map(); // what each row held when last written, so unchanged rows are skipped
+let mirror = null; // optional copy elsewhere (Neon Postgres): told what each save wrote
+let pending = []; // what this save wrote, for the mirror
+
+// Every save's writes are also handed to fn (see src/postgres.js).
+export function setMirror(fn) { mirror = fn; }
 
 const SCHEMA = `
   CREATE TABLE IF NOT EXISTS meta (family TEXT NOT NULL, key TEXT NOT NULL, body TEXT NOT NULL, PRIMARY KEY (family, key));
@@ -108,6 +113,7 @@ export function replace(next) {
   }
   written.clear();
   db = next;
+  pending.push({ op: "reset" });
   saveNow();
   return db;
 }
@@ -150,6 +156,7 @@ function saveNow() {
           next.set(k, body);
           if (written.get(k) === body) continue;
           q.doc.run(FAMILY, key, item.id, typeof item.ts === "number" ? item.ts : null, body);
+          pending.push({ op: "doc", collection: key, id: item.id, ts: typeof item.ts === "number" ? item.ts : null, body });
           if (key === "entries") writeEvents(item);
           rows++;
         }
@@ -158,33 +165,59 @@ function saveNow() {
         next.set(`\0${key}`, body);
         if (written.get(`\0${key}`) === body) continue;
         q.meta.run(FAMILY, key, body);
+        pending.push({ op: "meta", key, body });
         rows++;
       }
     }
     next.set("\0$collections", JSON.stringify(collections));
-    if (written.get("\0$collections") !== next.get("\0$collections")) q.meta.run(FAMILY, "$collections", next.get("\0$collections"));
+    if (written.get("\0$collections") !== next.get("\0$collections")) {
+      q.meta.run(FAMILY, "$collections", next.get("\0$collections"));
+      pending.push({ op: "meta", key: "$collections", body: next.get("\0$collections") });
+    }
     // Records that are gone from memory (old notifications, a removed key).
     for (const k of written.keys()) {
       if (next.has(k)) continue;
       const [collection, id] = k.split("\0");
       if (collection) {
         q.dropDoc.run(FAMILY, collection, id);
+        pending.push({ op: "dropDoc", collection, id });
         if (collection === "entries") q.dropEvents.run(FAMILY, id);
-      } else q.dropMeta.run(FAMILY, id);
+      } else {
+        q.dropMeta.run(FAMILY, id);
+        pending.push({ op: "dropMeta", key: id });
+      }
       rows++;
     }
     sql.exec("COMMIT");
   } catch (err) {
     sql.exec("ROLLBACK");
     written.clear(); // the next save writes everything again
+    pending = [];
     throw err;
   }
   written.clear();
   for (const [k, body] of next) written.set(k, body);
+  const ops = pending;
+  pending = [];
+  mirror?.(ops);
   return rows;
 }
 
 export const get = () => db;
+
+// Every row as the mirror stores it, to bring a new or lagging copy up to date.
+export function allRows() {
+  const ops = [];
+  for (const [k, body] of written) {
+    const [collection, id] = k.split("\0");
+    if (collection) {
+      const ts = JSON.parse(body)?.ts;
+      ops.push({ op: "doc", collection, id, ts: typeof ts === "number" ? ts : null, body });
+    }
+    else ops.push({ op: "meta", key: id, body });
+  }
+  return ops;
+}
 
 // Care events straight from SQL, newest last: { type, kind, medicineId, name, from, to }.
 export function events({ type, kind, medicineId, name, from = 0, to = Number.MAX_SAFE_INTEGER } = {}) {

@@ -1,0 +1,55 @@
+/* Login, from the Figma frame "Login" (21:1021). Navbar and buttons come from landing.css. */
+.login { display: flex; gap: 56px; align-items: stretch; padding: 16px 80px 80px; }
+
+.panel-image {
+  flex: 1 1 0; min-width: 0; height: 820px; position: relative; overflow: hidden;
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 20px; padding: 40px;
+  background: url("/assets/login-panel.jpg") center / cover;
+}
+.panel-image::before { content: ""; position: absolute; inset: 0; background: rgba(0, 0, 0, .62); }
+.panel-image > * { position: relative; }
+.alert-card { width: 400px; max-width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 20px; background: var(--on-inverse); border: 1px solid var(--border); }
+.alert-when { display: flex; align-items: center; gap: 8px; font-family: var(--font-mono); font-size: 12px; color: var(--danger); }
+.alert-text { font-weight: 500; font-size: 16px; color: var(--text); }
+.alert-sent { font-size: 12px; color: var(--muted); }
+.panel-line { font-weight: 500; font-size: 40px; line-height: 1.15; letter-spacing: -.8px; color: var(--text); max-width: 560px; }
+
+.form { width: 480px; flex: none; display: flex; flex-direction: column; justify-content: center; gap: 22px; }
+.form-head { display: flex; flex-direction: column; gap: 10px; }
+.form-head h1 { font-weight: 500; font-size: 44px; line-height: 1.1; letter-spacing: -.88px; }
+.form-head .muted { font-size: 16px; color: var(--muted); }
+
+.field { display: flex; flex-direction: column; gap: 8px; }
+.field[hidden], .error[hidden] { display: none; }
+.field-label { font-weight: 500; font-size: 13px; color: var(--text); }
+.input {
+  display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 16px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+}
+.input:focus-within { border-color: var(--text); }
+.input input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--text); font: 400 15px var(--font); }
+.input input::placeholder { color: var(--subtle); }
+.eye { display: grid; place-items: center; width: 28px; height: 28px; margin-right: -6px; background: none; border: 0; border-radius: 8px; cursor: pointer; opacity: .8; }
+.eye[aria-pressed="true"] { opacity: 1; }
+
+.keep { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.keep input { position: absolute; opacity: 0; pointer-events: none; }
+.switch { width: 36px; height: 20px; border-radius: 999px; background: var(--surface2); border: 1px solid var(--border); position: relative; flex: none; transition: background-color 180ms ease; }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 999px; background: var(--muted); transition: transform 220ms var(--ease-out, ease), background-color 180ms ease; }
+.keep input:checked + .switch { background: var(--accent); border-color: var(--accent); }
+.keep input:checked + .switch::after { transform: translateX(16px); background: var(--on-accent); }
+.keep input:focus-visible + .switch { outline: 2px solid var(--text); outline-offset: 2px; }
+
+.error { font-size: 13px; color: var(--danger); }
+.submit { width: 100%; padding: 15px 20px; cursor: pointer; }
+.submit:disabled { opacity: .6; cursor: progress; }
+.swap { display: flex; justify-content: center; gap: 6px; font-size: 14px; color: var(--muted); }
+.swap a { color: var(--text); font-weight: 500; text-decoration: underline; }
+.fine { font-family: var(--font-mono); font-size: 12px; color: var(--muted); text-align: center; }
+
+@media (max-width: 960px) {
+  .login { flex-direction: column-reverse; padding: 8px 16px 48px; gap: 32px; }
+  .form { width: 100%; }
+  .panel-image { height: 420px; padding: 24px; }
+  .panel-line { font-size: 28px; }
+}
