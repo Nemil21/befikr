@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Befikr · Medicines</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/screens.css">
+</head>
+<body>
+<div class="screen">
+  <div id="bar"></div>
+  <div class="page-head">
+    <div>
+      <p class="eyebrow">Medicines</p>
+      <h1 class="page-title" id="title">Her medicines.</h1>
+    </div>
+  </div>
+  <div class="stats" id="stats"></div>
+  <section class="med-table" aria-label="Her medicines">
+    <div class="med-row head" role="row"><span>MEDICINE</span><span>FOR</span><span>WHEN</span><span>LAST 7 DAYS</span><span>STOCK</span></div>
+    <div id="rows"></div>
+    <div class="legend">
+      <span><i class="dot taken"></i>Taken</span>
+      <span><i class="dot missed"></i>Missed</span>
+      <span><i class="dot none"></i>Not mentioned — never assumed</span>
+    </div>
+  </section>
+  <section class="panel" aria-label="Doses by day">
+    <div class="panel-head"><div><h2>Doses by day</h2><p id="slots-label"></p></div></div>
+    <div class="bars" id="bars"></div>
+  </section>
+</div>
+<script type="module">
+import { api, esc } from "/common.js";
+import { appBar, shortDay } from "/screens.js";
+
+const $ = (id) => document.getElementById(id);
+const PURPOSE = { BP: "Blood pressure", sugar: "Blood sugar" };
+const SLOTS = ["morning", "afternoon", "night"];
+const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const LOW_DAYS = 7;
+
+// One dot per day: missed if she said she missed any dose, taken only if she
+// said she took every dose that was due, otherwise not mentioned.
+function dayStatus(slots) {
+  const due = slots.filter((x) => x !== "due");
+  if (!due.length) return "due";
+  if (due.includes("missed")) return "missed";
+  return due.every((x) => x === "taken") ? "taken" : "none";
+}
+
+function render(s) {
+  const meds = s.parent.medicines;
+  const grid = s.doses.medicines;
+  const all = grid.flatMap((g) => g.days.flat()).filter((x) => x !== "due");
+  const taken = all.filter((x) => x === "taken").length;
+  const missed = all.filter((x) => x === "missed").length;
+  const silent = all.filter((x) => x === "none").length;
+  const missedBy = meds.map((m, i) => ({ m, n: grid[i].days.flat().filter((x) => x === "missed").length })).sort((a, b) => b.n - a.n);
+  const worst = missedBy[0]?.n ? missedBy[0].m : null;
+  const refill = meds.map((m, i) => ({ m, st: s.stock[i] })).filter((x) => x.st.daysLeft !== null).sort((a, b) => a.st.daysLeft - b.st.daysLeft)[0];
+  const short = (m) => m.name.replace(/\s+\d.*$/, "");
+
+  $("bar").innerHTML = appBar(s, "Medicines");
+  $("title").textContent = `${WORDS[meds.length] || meds.length} medicine${meds.length === 1 ? "" : "s"}.${worst && missedBy[0].n >= 2 ? " One she keeps forgetting." : ""}`;
+
+  const stat = (label, num, unit, tag, tone) => `<div class="stat"><p>${label}</p><div class="stat-value">
+    <span><span class="num">${num}</span><span class="unit">${unit}</span></span>${tag ? `<span class="tag ${tone}">${esc(tag)}</span>` : ""}</div></div>`;
+  $("stats").innerHTML = [
+    stat("Adherence · 7 days", all.length ? Math.round((taken / all.length) * 100) : "—", "%", "", ""),
+    stat("Missed this week", missed, missed === 1 ? "dose" : "doses", worst ? short(worst) : "", "warn"),
+    stat("Not mentioned", silent, silent === 1 ? "dose" : "doses", "Never assumed", "ok"),
+    refill ? stat("Next refill", refill.st.daysLeft, refill.st.daysLeft === 1 ? "day" : "days", refill.m.name, refill.st.daysLeft <= LOW_DAYS ? "warn" : "ok") : "",
+  ].join("");
+
+  $("rows").innerHTML = meds.map((m, i) => {
+    const [, name, dose] = m.name.match(/^(.*?)\s+(\d.*)$/) || [, m.name, ""];
+    const st = s.stock[i];
+    const low = st.daysLeft !== null && st.daysLeft <= LOW_DAYS;
+    const dots = grid[i].days.map((slots, d) => {
+      const k = dayStatus(slots);
+      const label = `${shortDay(s.doses.days[d])}: ${m.times.map((t, j) => `${t} ${slots[j] === "none" ? "not mentioned" : slots[j] === "due" ? "not due yet" : slots[j]}`).join(", ")}`;
+      return `<i class="dot ${k === "due" ? "none" : k}" title="${esc(label)}"></i>`;
+    }).join("");
+    return `<div class="med-row">
+      <div><b>${esc(name)}</b>${dose ? `<small>${esc(dose)}</small>` : ""}</div>
+      <span class="for">${esc(PURPOSE[m.purpose] || cap(m.purpose || ""))}</span>
+      <span class="when">${esc(m.times.map(cap).join(" & "))}</span>
+      <div class="dots">${dots}</div>
+      ${st.daysLeft === null ? `<span class="muted">Not tracked</span>` : `<span class="stock${low ? " low" : ""}">${st.left} left · ${low ? "~" : ""}${st.daysLeft} day${st.daysLeft === 1 ? "" : "s"}</span>`}
+    </div>`;
+  }).join("") || `<div class="med-row"><span class="empty">No medicines added yet.</span></div>`;
+
+  const used = SLOTS.filter((slot) => meds.some((m) => m.times.includes(slot)));
+  $("slots-label").textContent = used.map(cap).join(" · ");
+  $("bars").innerHTML = s.doses.days.map((ts, d) => {
+    const cells = used.map((slot) => {
+      const here = meds.map((m, i) => m.times.includes(slot) ? grid[i].days[d][m.times.indexOf(slot)] : null).filter(Boolean);
+      return here.includes("due") ? "off" : here.includes("missed") ? "missed" : here.every((x) => x === "taken") ? "taken" : "none";
+    });
+    const counted = meds.flatMap((m, i) => grid[i].days[d]).filter((x) => x !== "due");
+    const pct = counted.length ? `${Math.round((counted.filter((x) => x === "taken").length / counted.length) * 100)}%` : "—";
+    return `<div class="bar-day"><span class="bar-tag">${pct}</span>
+      <div class="bar-stack">${cells.map((c, j) => `<i class="${c === "missed" ? "" : c}" title="${esc(`${cap(used[j])}: ${c === "off" ? "not due yet" : c === "none" ? "not mentioned" : c}`)}"></i>`).join("")}</div>
+      <span class="bar-tag">${esc(shortDay(ts).toUpperCase())}</span></div>`;
+  }).join("");
+}
+
+api("/api/state").then(render).catch((err) => { $("rows").innerHTML = `<div class="med-row"><span class="empty">${esc(err.message)}</span></div>`; });
+</script>
+</body>
+</html>
