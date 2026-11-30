@@ -105,6 +105,22 @@ function statusView() {
   };
 }
 
+// A family message as her screen shows and reads it: in her language when it
+// was translated, with who sent it. Only the newest few get a server voice.
+function forParent(m, voice = true) {
+  const lang = db.parent.language;
+  const said = m.textForParent || m.text;
+  const speakLang = m.textForParent ? lang : "en";
+  const i = db.parent.family.findIndex((f) => f.name === m.from);
+  const fromLocal = db.parent.family[i]?.nameLocal?.[lang] || m.from;
+  const from = db.parent.family[i]?.nameLocal?.[speakLang] || m.from;
+  const line = speakLang === "gu" ? `${from} નો સંદેશ છે: ${said}` : speakLang === "hi" ? `${from} का संदेश है: ${said}` : `A message from ${m.from}: ${said}`;
+  return {
+    ...m, said, fromLocal, member: i, line,
+    speak: { text: speakLang === "gu" ? gujaratiToDevanagari(line) : line, lang: speakLang, audio: voice ? queueVoice(line, speakLang, db.parent.voice) : null },
+  };
+}
+
 // What she said, understood and answered: the same path for typed text and her voice.
 async function hear(text, extra = {}) {
   const { entry, raised, urgent } = await talk(db, text, Date.now());
@@ -189,7 +205,9 @@ const routes = {
     const p = db.parent;
     const lang = p.language;
     const son = p.family[0];
-    return { lang, name: p.nameLocal?.[lang] || p.name, family: son ? son.nameLocal?.[lang] || son.name : null, voice: sarvamEnabled() };
+    const call = son?.phone || son?.contacts?.sms || son?.contacts?.whatsapp || null;
+    const meds = Object.fromEntries(p.medicines.map((m) => [m.id, m.purpose]));
+    return { lang, name: p.nameLocal?.[lang] || p.name, family: son ? son.nameLocal?.[lang] || son.name : null, call, meds, voice: sarvamEnabled() };
   },
   "GET /api/presets": () => ({ messages: PRESET_MESSAGES.map((x) => x.en) }),
 
@@ -255,16 +273,12 @@ const routes = {
     const now = Date.now();
     for (const m of pending) m.delivered = now;
     if (pending.length) store.save();
-    const lang = db.parent.language;
-    const messages = pending.map((m) => {
-      const said = m.textForParent || m.text;
-      const speakLang = m.textForParent ? lang : "en";
-      const from = db.parent.family.find((f) => f.name === m.from)?.nameLocal?.[speakLang] || m.from;
-      const line = speakLang === "gu" ? `${from} નો સંદેશ છે: ${said}` : speakLang === "hi" ? `${from} का संदेश है: ${said}` : `A message from ${m.from}: ${said}`;
-      return { ...m, line, speak: { text: speakLang === "gu" ? gujaratiToDevanagari(line) : line, lang: speakLang, audio: queueVoice(line, speakLang, db.parent.voice) } };
-    });
-    return { messages };
+    return { messages: pending.map((m) => forParent(m)) };
   },
+  // Her Messages tab: the latest family messages, newest first.
+  "GET /api/parent/messages": () => ({
+    messages: db.messages.slice(-20).reverse().map((m, i) => forParent(m, i < 5)),
+  }),
 
   "POST /api/ask": async (body) => {
     const question = String(body.question || "").trim().slice(0, 500);

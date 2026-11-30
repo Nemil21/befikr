@@ -25,6 +25,8 @@ export function profile(now) {
     family: [{
       name: "Rohan", nameLocal: { gu: "રોહન", hi: "रोहन" }, relation: "son", city: "Jersey City, NJ",
       // example.com never delivers anywhere; Docker Compose's Mailpit inbox catches it.
+      // A 555 number is fictional: it gives the demo's "call Rohan" button somewhere to go.
+      phone: "+12015550123",
       contacts: { email: "rohan@example.com" },
     }],
     people: [
