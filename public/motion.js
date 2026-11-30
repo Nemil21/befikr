@@ -49,16 +49,35 @@
     return "tap";
   }
 
+  // The press shows and the click sounds in the same frame: the class goes on
+  // now, and the sound starts when that frame is painted.
+  let pressed = null;
+  function release() {
+    pressed?.classList.remove("m-pressed");
+    pressed = null;
+  }
   document.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     const el = e.target.closest(PRESSABLE);
     if (!el || el.disabled || el.closest("[data-quiet], .ring")) return;
-    click(kindOf(el));
+    const kind = kindOf(el);
+    release();
+    pressed = el;
+    el.classList.add("m-pressed");
+    requestAnimationFrame(() => click(kind));
   }, { passive: true });
+  for (const type of ["pointerup", "pointercancel", "dragstart"]) document.addEventListener(type, release, { passive: true });
+  window.addEventListener("blur", release);
   document.addEventListener("keydown", (e) => {
     if (e.repeat || (e.key !== "Enter" && e.key !== " ")) return;
     const el = document.activeElement?.closest?.(PRESSABLE);
-    if (el && !el.disabled && !el.closest("[data-quiet], .ring")) click(kindOf(el));
+    if (!el || el.disabled || el.closest("[data-quiet], .ring")) return;
+    const kind = kindOf(el);
+    el.classList.add("m-pressed");
+    requestAnimationFrame(() => {
+      click(kind);
+      setTimeout(() => el.classList.remove("m-pressed"), 90);
+    });
   });
 
   // ---------- settling in ----------

@@ -17,18 +17,17 @@
 @keyframes page-out { to { opacity: 0; transform: translateY(-4px); } }
 @keyframes page-in { from { opacity: 0; transform: translateY(6px); } }
 
-/* Presses: everything you can press gives way slightly and springs back. */
+/* Presses: everything you can press gives way slightly and springs back.
+   motion.js adds .m-pressed on pointer down, in the same frame as the click
+   sound, so what you see and hear land together. */
 a, button, [role="button"], [role="tab"], label, summary, .chip, .btn, .tab, .round, .rb {
   transition:
-    transform 160ms var(--ease-out),
+    transform 220ms var(--ease-out),
     background-color 180ms ease, border-color 180ms ease, color 180ms ease,
     box-shadow 220ms ease, opacity 180ms ease;
 }
-:is(button, [role="button"], [role="tab"], .chip, .btn, .tab, .round, .rb):not(:disabled, .ring):active {
-  transform: scale(.96);
-  transition-duration: 60ms;
-}
-a:not([class*="logo"]):active { opacity: .7; transition-duration: 60ms; }
+.m-pressed:not(:disabled, .ring) { transform: scale(.95); transition-duration: 0ms; }
+a.m-pressed:not([class*="logo"]) { opacity: .7; transition-duration: 0ms; }
 
 /* Content settling in as it appears (motion.js adds .m-in, then .m-shown). */
 .m-in { opacity: 0; transform: translateY(10px); }
@@ -48,5 +47,5 @@ a:not([class*="logo"]):active { opacity: .7; transition-duration: 60ms; }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
   .m-in { opacity: 1; transform: none; }
-  :is(button, [role="button"], [role="tab"], .chip, .btn, .tab, .round, .rb):active { transform: none; }
+  .m-pressed { transform: none !important; }
 }
