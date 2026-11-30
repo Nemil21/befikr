@@ -18,7 +18,7 @@ import { PRESET_MESSAGES, sendToParent } from "./src/messages.js";
 import { botName, checkSecret, createLinkCode, onUpdate, startTelegram, telegramReady } from "./src/telegram.js";
 import { channelStatus, contactsOf, deliver, notifyAlerts, notifyReport, testMessage, CHANNELS, KINDS, VALID } from "./src/notify.js";
 import { sarvamEnabled, transcribe, keytermsFor, queueVoice, voiceFor } from "./src/sarvam.js";
-import { DAY, ago, fmtDay, fmtTime, localDate, gujaratiToDevanagari } from "./src/util.js";
+import { DAY, ago, fmtDay, fmtTime, localDate, localParts, gujaratiToDevanagari } from "./src/util.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(here, "public");
@@ -58,6 +58,27 @@ function series(kind, days = 10, now = Date.now()) {
     e.events.filter((x) => x.kind === kind).map((x) => ({ ts: e.ts, ...x })));
 }
 
+// Each medicine's doses over the last 7 days, slot by slot: what she said
+// (taken or missed), nothing said, or not due yet. Never assumed taken.
+const DUE_HOUR = { morning: 9, afternoon: 14, night: 21 };
+function weekDoses(now = Date.now()) {
+  const days = [];
+  for (let i = 6; i >= 0; i--) days.push({ date: localDate(now - i * DAY), ts: now - i * DAY });
+  const said = new Map();
+  for (const e of db.entries.filter((e) => now - e.ts < 8 * DAY)) {
+    for (const x of e.events) if (x.type === "medicine") said.set(`${x.medicineId}:${localDate(e.ts)}:${x.slot}`, x.status);
+  }
+  const hour = localParts(now).hour;
+  return {
+    days: days.map((d) => d.ts),
+    medicines: db.parent.medicines.map((m) => ({
+      id: m.id,
+      days: days.map((d, i) => m.times.map((slot) => said.get(`${m.id}:${d.date}:${slot}`)
+        || (i === 6 && hour < DUE_HOUR[slot] ? "due" : "none"))),
+    })),
+  };
+}
+
 function publicState() {
   const now = Date.now();
   const last = db.entries.at(-1);
@@ -73,7 +94,9 @@ function publicState() {
     today: todaySnapshot(now),
     bp: series("bp"),
     sugar: series("sugar"),
-    stock: db.parent.medicines.map((m) => ({ name: m.name, daysLeft: stockDaysLeft(m, now) })),
+    stock: db.parent.medicines.map((m) => ({ name: m.name, daysLeft: stockDaysLeft(m, now),
+      left: m.stock ? Math.max(0, m.stock.count - Math.floor(Math.max(0, now - m.stock.asOf) / DAY) * m.times.length) : null })),
+    doses: weekDoses(now),
     entries: db.entries.slice(-40).reverse(),
     reports: db.reports.map((r) => ({ id: r.id, ts: r.ts, status: r.status, headline: r.narrative.headline })).reverse(),
     nextReportAt: nextReportAt(),
@@ -170,7 +193,7 @@ async function readJson(req) {
 }
 
 function serveStatic(res, urlPath) {
-  const pages = { "/": "index.html", "/parent": "parent.html", "/family": "family.html", "/report": "report.html" };
+  const pages = { "/": "index.html", "/parent": "parent.html", "/family": "family.html", "/report": "report.html", "/ask": "ask.html", "/messages": "messages.html", "/medicines": "medicines.html" };
   const rel = pages[urlPath] || urlPath.replace(/^\/+/, "");
   const file = path.join(PUBLIC, path.normalize(rel));
   if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, { error: "not found" });
@@ -271,9 +294,9 @@ const routes = {
     if (!question) return [400, { error: "ask a question" }];
     // `conversation` lets a caller ask follow-ups ("and last week?").
     const conversation = body.conversation ? `api:${String(body.conversation).slice(0, 64)}` : null;
-    const { answer, by } = await ask(db, question, { via: String(body.via || "api").slice(0, 20), conversation });
+    const { answer, by, used } = await ask(db, question, { via: String(body.via || "api").slice(0, 20), conversation });
     store.save();
-    return { answer, by };
+    return { answer, by, used };
   },
 
   // A one-time code that links a Telegram chat to the family member.

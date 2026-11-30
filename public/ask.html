@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Befikr · Ask</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/screens.css">
+</head>
+<body>
+<div class="screen">
+  <div id="bar"></div>
+  <div class="page-head">
+    <div>
+      <p class="eyebrow">Ask · custom Q&amp;A · works in 22 Indian languages + English</p>
+      <h1 class="page-title" id="title">Ask anything about her.</h1>
+    </div>
+  </div>
+  <section class="panel ask-thread" aria-label="Ask about her">
+    <div class="ask-log" id="log" aria-live="polite"><p class="empty" id="hint">Ask in any language. Befikr answers only from what she has told it, and shows you her words.</p></div>
+    <div class="chips" id="suggest">
+      <button class="chip" type="button">How was her BP this week?</button>
+      <button class="chip" type="button">Did she take Metformin yesterday?</button>
+      <button class="chip" type="button">How is she sleeping?</button>
+      <button class="chip" type="button">What should I ask her doctor?</button>
+    </div>
+    <form class="compose" id="form">
+      <input id="q" name="q" autocomplete="off" placeholder="Ask about her medicines, mood, readings, people…" aria-label="Your question">
+      <button class="send" type="submit" aria-label="Ask"><img src="/assets/icon-send.svg" alt="" width="16" height="16"></button>
+    </form>
+  </section>
+</div>
+<script type="module">
+import { api, esc } from "/common.js";
+import { appBar, time, shortDay } from "/screens.js";
+
+const $ = (id) => document.getElementById(id);
+const conversation = Math.random().toString(36).slice(2);
+let entries = new Map();
+
+async function load() {
+  const s = await api("/api/state");
+  $("bar").innerHTML = appBar(s, "Ask");
+  $("title").textContent = `Ask anything about ${s.parent.callName || s.parent.name}.`;
+  entries = new Map(s.entries.map((e) => [e.id, e]));
+}
+
+function said(ids) {
+  const rows = ids.map((id) => entries.get(id)).filter(Boolean).sort((a, b) => b.ts - a.ts).slice(0, 4);
+  if (!rows.length) return "";
+  return `<div class="said"><div class="said-head">FROM WHAT SHE SAID</div>${rows.map((e) => `
+    <div class="said-row"><time>${esc(shortDay(e.ts))} ${esc(time(e.ts))}</time>
+      <div><b>“${esc(e.text)}”</b>${e.english ? `<span>${esc(e.english)}</span>` : ""}</div></div>`).join("")}</div>`;
+}
+
+async function ask(question) {
+  question = question.trim();
+  if (!question) return;
+  const log = $("log");
+  $("hint")?.remove();
+  log.insertAdjacentHTML("beforeend", `<div class="q">${esc(question)}</div><div class="a"><div class="thinking">Looking through her records…</div></div>`);
+  const slot = log.lastElementChild;
+  $("q").value = "";
+  try {
+    const out = await api("/api/ask", { question, conversation, via: "dashboard" });
+    slot.innerHTML = `<div class="a-by"><img src="/assets/icon-ask-accent.svg" alt="" width="14" height="14">Befikr</div>
+      <p class="a-text">${esc(out.answer)}</p>${said(out.used || [])}`;
+  } catch (err) {
+    slot.innerHTML = `<p class="a-text muted">${esc(err.message)}</p>`;
+  }
+  slot.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+$("form").addEventListener("submit", (e) => { e.preventDefault(); ask($("q").value); });
+$("suggest").addEventListener("click", (e) => { const c = e.target.closest(".chip"); if (c) ask(c.textContent); });
+const asked = new URLSearchParams(location.search).get("q");
+load().then(() => asked && ask(asked)).catch((err) => { $("log").innerHTML = `<p class="empty">${esc(err.message)}</p>`; });
+</script>
+</body>
+</html>
