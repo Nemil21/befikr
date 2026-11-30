@@ -179,3 +179,13 @@ pre.code { background: var(--brand-soft); color: var(--ink); padding: 12px 14px;
 .sent-item { padding: 8px 0; border-top: 1px solid var(--line); display: grid; gap: 2px; line-height: 1.5; }
 .sent-item:first-child { border-top: 0; }
 .sent-item a { margin-left: 4px; }
+
+/* Paper is white whatever the screen's theme: print with the light tokens. */
+@media print {
+  :root, :root:not([data-theme="light"]), :root[data-theme="dark"] {
+    --ink: #17211e; --muted: #5b6863; --faint: #6b7772; --bg: #ffffff; --card: #ffffff; --line: #e1e6e2;
+    --brand: #0d5c4c; --brand-ink: #ffffff; --brand-soft: #e5f1ec; --red: #c13519; --red-soft: #fcebe6;
+    --amber: #8a5300; --amber-soft: #fdf3dc; --green: #17693b; --green-soft: #e4f4ea;
+    color-scheme: light;
+  }
+}
