@@ -367,7 +367,7 @@ setInterval(async () => {
 // Save before stopping, so `docker compose down` never loses the last few seconds.
 for (const signal of ["SIGTERM", "SIGINT"]) {
   process.on(signal, () => {
-    store.flush();
+    store.close();
     server.close();
     process.exit(0);
   });

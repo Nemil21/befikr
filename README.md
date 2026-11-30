@@ -70,7 +70,7 @@ Everything else is optional and goes in a `.env` file (see `.env.example`):
 - `SMTP_URL`: deliver email for real instead of to Mailpit.
 - `TWILIO_*` turns on WhatsApp and SMS, and `TELEGRAM_*` turns on Telegram.
 
-Without Docker: `npm install && npm start` (Node 20+). Email then needs `SMTP_URL`; until it's set, the dashboard still keeps every email for you to view. Tests: `npm test`.
+Without Docker: `npm install && npm start` (Node 22.13+, for its built-in SQLite). Email then needs `SMTP_URL`; until it's set, the dashboard still keeps every email for you to view. Tests: `npm test`.
 
 ### Ask on Telegram
 
@@ -167,6 +167,16 @@ Every call falls back on failure: to the browser's speech recognition and voices
 
 Next, from Sarvam's docs: the realtime WebSocket for live captions while she speaks, `sarvam-105b` as a chat model for understanding without Claude, a pronunciation dictionary for medicine names, transliteration of romanised text before the offline engine, cloned voices (her son's own voice, with his consent) and batch transcription with speakers for recorded doctor visits.
 
+## Where her records live
+
+In SQLite (`data/befikr.db`; `/data` in Docker), through Node's built-in `node:sqlite`, so there's no database server to run and no extra dependency (`src/store.js`).
+
+- **A save writes only what changed.** Each entry, alert, report, message and notification is its own row, so an ordinary sentence or message writes one row, and an emergency two (the entry and its alert).
+- **Every care event has its own row** in `events` (type, medicine, BP, sugar, symptom, time), so questions like "her BP since October" are a query: `store.events({ type: "vital", kind: "bp", from })`.
+- **Rows carry a family key** (`BEFIKR_FAMILY`), ready for more than one family per server.
+- **Older data moves over by itself.** A `data/befikr.json` from an earlier version is imported on first start and kept as `befikr.json.imported`.
+- **Backups:** `npm run backup` (or `docker compose exec app npm run backup`) writes a consistent, dated copy to `data/backups/` while Befikr keeps running.
+
 ## What it depends on
 
 - For listening: Sarvam AI if `SARVAM_API_KEY` is set, which receives her voice and words. Otherwise Chrome's built-in speech recognition, which sends her audio to Google's speech service. The microphone needs HTTPS or localhost either way.
@@ -181,6 +191,8 @@ Next, from Sarvam's docs: the realtime WebSocket for live captions while she spe
 - **The family profile is set in code** (`src/seed.js`): her name, language, medicines and doctor. A setup screen for the family is next.
 - **Her consent** must be hers, under India's DPDP Act 2023: a spoken consent step in her language, and a way to keep something private, come before launch.
 - **Numbers said as words** ("એકસો એંશી") aren't read yet; Chrome and Sarvam usually write digits.
+- **Her records are stored unencrypted** on the server's disk. Until there's encryption at rest, keep `data/` on an encrypted disk or volume. How long her words are kept is not decided yet.
+- **One server process per database.** The care log is held in memory and written through, so two processes must not share one `befikr.db`. Moving to Postgres (with `pgvector` for searching her words by meaning) only changes `src/store.js`.
 - **Quick messages** from the dashboard are read to her in Gujarati; other messages are read in English unless Sarvam or Claude is on to translate them.
 
 ## Project layout
@@ -198,6 +210,7 @@ Next, from Sarvam's docs: the realtime WebSocket for live captions while she spe
 | `src/ask.js` | Answers the family's questions from her records (dashboard, `/api/ask`, Claude Code, Telegram) |
 | `src/telegram.js` | The Telegram bot: linking a chat, commands and questions |
 | `src/sarvam.js` | Optional Sarvam layer (listening, speaking, translating) |
+| `src/store.js` | The care log in SQLite: a row per record, a row per care event, import and backup |
 | `src/seed.js` | Demo family: Hansaben in Ahmedabad, Rohan in Jersey City |
 | `public/` | Mummy's screen, the family dashboard and the report |
 | `claude-plugin/` | The Claude Code plugin |

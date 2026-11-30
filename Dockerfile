@@ -6,5 +6,7 @@ RUN npm install --omit=dev --no-audit --no-fund
 COPY server.js ./
 COPY src ./src
 COPY public ./public
+COPY scripts ./scripts
+COPY eval ./eval
 EXPOSE 3000
 CMD ["node", "server.js"]
